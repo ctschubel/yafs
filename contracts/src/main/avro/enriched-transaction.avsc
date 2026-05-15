@@ -1,0 +1,60 @@
+{
+  "type": "record",
+  "name": "EnrichedTransaction",
+  "namespace": "yafs.events",
+  "doc": "Enriched transaction event with classification data",
+  "fields": [
+    {
+      "name": "transactionId",
+      "type": "string",
+      "doc": "Unique transaction identifier"
+    },
+    {
+      "name": "timestamp",
+      "type": "string",
+      "doc": "Transaction timestamp in ISO-8601 format"
+    },
+    {
+      "name": "amount",
+      "type": "string",
+      "doc": "Transaction amount as decimal string"
+    },
+    {
+      "name": "currency",
+      "type": "string",
+      "default": "EUR",
+      "doc": "Currency code (ISO 4217)"
+    },
+    {
+      "name": "merchant",
+      "type": "string",
+      "doc": "Original merchant name from bank statement"
+    },
+    {
+      "name": "merchantNormalized",
+      "type": "string",
+      "doc": "Normalized merchant name for deduplication"
+    },
+    {
+      "name": "category",
+      "type": "string",
+      "doc": "Transaction category (e.g., Groceries, Travel, Subscription)"
+    },
+    {
+      "name": "description",
+      "type": "string",
+      "doc": "Transaction description"
+    },
+    {
+      "name": "source",
+      "type": "string",
+      "doc": "Source bank or import method"
+    },
+    {
+      "name": "isRecurring",
+      "type": "boolean",
+      "default": false,
+      "doc": "Flag indicating if this is a recurring payment"
+    }
+  ]
+}

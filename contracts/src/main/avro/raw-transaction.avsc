@@ -1,0 +1,44 @@
+{
+  "type": "record",
+  "name": "RawTransaction",
+  "namespace": "yafs.events",
+  "doc": "Raw transaction event from ingestion service",
+  "fields": [
+    {
+      "name": "transactionId",
+      "type": "string",
+      "doc": "Unique transaction identifier"
+    },
+    {
+      "name": "timestamp",
+      "type": "string",
+      "doc": "Transaction timestamp in ISO-8601 format"
+    },
+    {
+      "name": "amount",
+      "type": "string",
+      "doc": "Transaction amount as decimal string"
+    },
+    {
+      "name": "currency",
+      "type": "string",
+      "default": "EUR",
+      "doc": "Currency code (ISO 4217)"
+    },
+    {
+      "name": "merchant",
+      "type": "string",
+      "doc": "Original merchant name from bank statement"
+    },
+    {
+      "name": "description",
+      "type": "string",
+      "doc": "Transaction description"
+    },
+    {
+      "name": "source",
+      "type": "string",
+      "doc": "Source bank or import method"
+    }
+  ]
+}
