@@ -1,75 +1,55 @@
 package com.yafs.ingest.parsing.csv;
 
 import com.yafs.ingest.domain.model.Transaction;
-import org.apache.commons.csv.CSVRecord;
+import com.yafs.ingest.parsing.CsvValidationException;
+import jakarta.enterprise.context.ApplicationScoped;
 
-import java.math.BigDecimal;
-import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.ResolverStyle;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
+@ApplicationScoped
 public class DkbCsvParser extends AbstractCsvParser {
-
-    private static final String FORMAT_NAME = "DKB";
-    private static final String SOURCE = "DKB";
-
-    @Override
-    public String getFormatName() {
-        return FORMAT_NAME;
-    }
+    private static final List<String> REQUIRED_COLUMNS = List.of(
+            "IBAN Auftragskonto", "Buchungstag", "Betrag", "Waehrung",
+            "Name Zahlungsbeteiligter", "Verwendungszweck");
+    private static final DateTimeFormatter BOOKING_DATE = DateTimeFormatter
+            .ofPattern("dd.MM.uuuu", Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
 
     @Override
-    protected String[] getHeaders() {
-        /*
-        * FIXME We only support german formats.. that might be a problem later on,
-        *   I guess we need more testdata or better more universal exports.
-        */
-        return new String[]{
-            "Bezeichnung Auftragskonto", "IBAN Auftragskonto", "BIC Auftragskonto",
-            "Bankname Auftragskonto", "Buchungstag", "Valutadatum",
-            "Name Zahlungsbeteiligter", "IBAN Zahlungsbeteiligter",
-            "BIC (SWIFT-Code) Zahlungsbeteiligter", "Buchungstext",
-            "Verwendungszweck", "Betrag", "Waehrung", "Saldo nach Buchung",
-            "Bemerkung", "Kategorie", "Gekennzeichneter Umsatz",
-            "Glaeubiger ID", "Mandatsreferenz"
-        };
+    protected List<String> requiredColumns() {
+        return REQUIRED_COLUMNS;
     }
 
     @Override
-    protected Transaction parseRecord(CSVRecord record) {
-        String buchungstag = record.get("Buchungstag");
-        String betrag = record.get("Betrag");
-        String name = record.get("Name Zahlungsbeteiligter");
-        String verwendungszweck = record.get("Verwendungszweck");
-        String buchungstext = record.get("Buchungstext");
-
-        if (betrag == null || betrag.isEmpty()) {
-            return null;
+    protected ExportHeader findHeader(List<CsvRow> rows) {
+        for (int i = 0; i < rows.size(); i++) {
+            if (!rows.get(i).original().isBlank()) {
+                return new ExportHeader(i, null);
+            }
         }
-
-        LocalDate timestamp = parseDate(buchungstag, "dd.MM.yyyy");
-        BigDecimal amount = parseAmount(betrag);
-        String merchant = extractMerchant(name, buchungstext);
-        String description = parseString(verwendungszweck);
-
-        return createTransaction(timestamp, amount, merchant, description, SOURCE);
+        throw new CsvValidationException("CSV header is missing.");
     }
 
-    private String extractMerchant(String name, String buchungstext) {
-        if (name != null && !name.isEmpty()) {
-            return name;
-        }
-        if (buchungstext != null && !buchungstext.isEmpty()) {
-            String[] parts = buchungstext.split(";");
-            return parts.length > 0 ? parts[0].trim() : "Unknown";
-        }
-        return "Unknown";
+    @Override
+    protected boolean isInformationRow(CsvRow row, Map<String, Integer> columns) {
+        return row.value(columns, "Betrag").isBlank()
+                && "Abschluss".equals(row.value(columns, "Buchungstext").strip());
     }
 
-    public List<Transaction> parse(String csvContent) {
-        try {
-            return parseLines(csvContent);
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to parse DKB CSV: " + e.getMessage(), e);
+    @Override
+    protected Transaction parseBooking(CsvRow row, Map<String, Integer> columns, String exportIban) {
+        if (!Transaction.CURRENCY.equals(row.value(columns, "Waehrung").strip())) {
+            throw row.error("Only EUR bookings are supported.");
         }
+
+        return new Transaction(recordId(row),
+                accountIban(row, row.value(columns, "IBAN Auftragskonto")),
+                bookingDate(row, row.value(columns, "Buchungstag"), BOOKING_DATE),
+                amount(row, row.value(columns, "Betrag")),
+                optionalText(row.value(columns, "Name Zahlungsbeteiligter")),
+                optionalText(row.value(columns, "Verwendungszweck")));
     }
 }

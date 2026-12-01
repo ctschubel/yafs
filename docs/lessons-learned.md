@@ -1,0 +1,71 @@
+# Lessons Learned
+
+Stand: 17.11.2026. Die folgenden Einträge sind Erkenntnisse aus Codeanalyse und
+gezielter Reproduktion, keine behaupteten Produktionsvorfälle. Gegenmaßnahmen
+sind offen, sofern nicht ausdrücklich anders angegeben.
+
+## LL-01: Datumsparser benötigen strikte fachliche Prüfungen
+
+- **Kontext:** Volksbank-Import, unterstützte Datumsprofile.
+- **Beobachtung:** Unlesbare und vierstellige Datumswerte werden durch das
+  Tagesdatum ersetzt; `31.02.26` wird auf den 28. Februar korrigiert.
+- **Ursache:** Fallback auf `LocalDate.now()` und nicht strikt konfigurierte
+  Datumsauflösung. Ein vorhandener Test mit vierstelligem Jahr prüft das Datum nicht.
+- **Konsequenz:** Strikte Datumsvalidierung und Assertions auf fachliche Werte
+  einschließlich ungültiger Kalendertage und tatsächlich unterstützter Varianten.
+- **Nachweis:** [IST-01/IST-04 und Parserprobe](current-state.md).
+- **Stand:** Strikte Datumsprüfung umgesetzt und ungültiges Datum im Parser und über HTTP geprüft.
+
+## LL-02: Fehlerisolierung darf Dateifehler nicht verbergen
+
+- **Kontext:** CSV mit fehlenden Pflichtspalten.
+- **Beobachtung:** Fehler einer Zeile werden geloggt und übersprungen; eine
+  unbrauchbare Datei kann null Transaktionen liefern, ohne einen Parsefehler zurückzugeben.
+- **Ursache:** Breites Catch pro Record ohne strukturiertes Fehlerergebnis;
+  erwartete Header werden nicht vorab validiert.
+- **Konsequenz:** Header vor Zeilenverarbeitung prüfen, Zeilenfehler sammeln und
+  gemäß [ADR 0003](decisions/0003-import-validation-and-acknowledgement.md)
+  vor Veröffentlichung ablehnen. Informationszeilen gezielt erkennen.
+- **Nachweis:** [IST-02 und Parserprobe](current-state.md).
+- **Stand:** Dateiweite Ablehnung umgesetzt. Der Kafka-Test prüfte, dass die fehlerhafte Datei keine zusätzlichen Events erzeugt.
+
+## LL-03: Formaterkennung muss auf Struktur beruhen
+
+- **Kontext:** Mehrere Bankparser in einer Factory.
+- **Beobachtung:** `DKB` im Verwendungszweck einer Volksbank-Datei kann den
+  DKB-Parser auswählen, wenn er zuerst geprüft wird.
+- **Ursache:** Suche nach Bankbegriffen im gesamten Dateiinhalt statt Prüfung
+  des Headerprofils; erster Treffer gewinnt.
+- **Konsequenz:** Parser anhand der expliziten Formatangabe auswählen und
+  Pflichtspalten des gewählten Profils prüfen. Der Verwendungszweck hat
+  keinen Einfluss auf die Auswahl.
+- **Nachweis:** [IST-03 und Parserprobe](current-state.md).
+- **Stand:** Explizite Formatwahl und Pflichtspaltenprüfung umgesetzt.
+
+## LL-04: Unit-Tests sind kein Nachweis einer laufenden Pipeline
+
+- **Kontext:** Factory-/Parser-Tests werden mit manueller Instanziierung ausgeführt.
+- **Beobachtung:** Solche Tests prüfen weder die injizierte Factory noch
+  Kafka-Bestätigungen. Vorhandene grüne Berichte sagen über diese Bereiche nichts aus.
+- **Ursache:** Testumfang endet an reinen Java-Objekten.
+- **Konsequenz:** Testaussagen auf den tatsächlichen Umfang begrenzen; CDI-/API-
+  und Brokerprüfungen ergänzen. Asynchronen Versand am Bestätigungsergebnis messen.
+- **Nachweis:** [IST-05/IST-07 und Prüfumfang](current-state.md).
+- **Stand:** Quarkus- und Kafka-Verhalten im lokalen Stack geprüft. Bestätigungen und Teilfehler sind zusätzlich durch Service-Tests abgedeckt.
+
+## LL-05: Avro-Klassen aus Contracts bei Quarkus indexieren
+
+- **Kontext:** Upgrade auf Quarkus 4 und Avro 1.12.2.
+- **Beobachtung:** Alle Unit-Tests waren grün. Beim HTTP-Import lehnte der
+  Avro-Serializer die generierte Event-Klasse beim tatsächlichen Broker-Versand ab.
+- **Ursache:** Die Avro-Erweiterung erkennt generierte Klassen aus dem
+  Quarkus-Index. Die Klassen des separaten Contracts-Moduls fehlten dort.
+- **Konsequenz:** Contracts als Index-Abhängigkeit in Quarkus konfigurieren.
+  Nach Framework-Upgrades den echten Avro-Versand prüfen.
+- **Nachweis:** JVM-Import mit Kafka und Schema Registry nach der
+  [Konfigurationsänderung](../services/ingest-service/src/main/resources/application.properties).
+
+Neue Einträge enthalten Kontext, Beobachtung, nachgewiesene Ursache,
+konkrete Gegenmaßnahme und einen Nachweis. Nach einer Korrektur Test/Änderung
+verlinken und den Stand aktualisieren. Reine Vermutungen ins Fragenregister
+oder in die Bestandsaufnahme aufnehmen, nicht als bewiesene Lektion ausgeben.

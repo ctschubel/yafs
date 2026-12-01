@@ -1,70 +1,76 @@
 package com.yafs.ingest.parsing.csv;
 
 import com.yafs.ingest.domain.model.Transaction;
-import org.apache.commons.csv.CSVRecord;
+import com.yafs.ingest.parsing.CsvValidationException;
+import jakarta.enterprise.context.ApplicationScoped;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
+import java.time.format.ResolverStyle;
+import java.time.temporal.ChronoField;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
+@ApplicationScoped
 public class VolksbankCsvParser extends AbstractCsvParser {
-
-    private static final String FORMAT_NAME = "VOLKSBANK";
-    private static final String SOURCE = "Volksbank";
+    private static final List<String> REQUIRED_COLUMNS = List.of(
+            "Buchungsdatum", "Betrag (€)", "Umsatztyp",
+            "Zahlungspflichtige*r", "Zahlungsempfänger*in", "Verwendungszweck");
+    private static final DateTimeFormatter BOOKING_DATE = new DateTimeFormatterBuilder()
+            .appendPattern("dd.MM.")
+            .appendValueReduced(ChronoField.YEAR, 2, 2, 2000)
+            .toFormatter(Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
 
     @Override
-    public String getFormatName() {
-        return FORMAT_NAME;
+    protected List<String> requiredColumns() {
+        return REQUIRED_COLUMNS;
     }
 
     @Override
-    protected String[] getHeaders() {
-        /*
-         * FIXME We only support german formats.. that might be a problem later on,
-         *   I guess we need more testdata or better more universal exports.
-         */
-        return new String[]{
-            "Buchungsdatum", "Wertstellung", "Status",
-            "Zahlungspflichtige*r", "Zahlungsempfänger*in",
-            "Verwendungszweck", "Umsatztyp", "IBAN",
-            "Betrag (€)", "Gläubiger-ID", "Mandatsreferenz", "Kundenreferenz"
+    protected ExportHeader findHeader(List<CsvRow> rows) {
+        String accountIban = null;
+        for (int i = 0; i < rows.size(); i++) {
+            CsvRow row = rows.get(i);
+            if (row.original().isBlank()) {
+                continue;
+            }
+            String label = row.record().get(0).strip();
+            if (row.record().size() == 2 && "Girokonto".equals(label)) {
+                if (accountIban != null) {
+                    throw row.error("Volksbank CSV contains more than one export account declaration.");
+                }
+                accountIban = accountIban(row, row.record().get(1));
+                continue;
+            }
+            if (row.record().size() == 2 && label.startsWith("Kontostand vom ")) {
+                continue;
+            }
+            if (accountIban == null) {
+                throw row.error("Volksbank CSV is missing its Girokonto account declaration.");
+            }
+            return new ExportHeader(i, accountIban);
+        }
+        throw new CsvValidationException("CSV header is missing.");
+    }
+
+    @Override
+    protected Transaction parseBooking(CsvRow row, Map<String, Integer> columns, String exportIban) {
+        BigDecimal amount = amount(row, row.value(columns, "Betrag (€)"));
+        String type = row.value(columns, "Umsatztyp").strip();
+        String counterparty = switch (type) {
+            case "Eingang" -> row.value(columns, "Zahlungspflichtige*r");
+            case "Ausgang" -> row.value(columns, "Zahlungsempfänger*in");
+            default -> throw row.error("Unsupported Volksbank booking direction.");
         };
-    }
-
-    @Override
-    protected Transaction parseRecord(CSVRecord record) {
-        String buchungsdatum = record.get("Buchungsdatum");
-        String betrag = record.get("Betrag (€)");
-        String debtor = record.get("Zahlungspflichtige*r");
-        String creditor = record.get("Zahlungsempfänger*in");
-        String verwendungszweck = record.get("Verwendungszweck");
-        String umsatztyp = record.get("Umsatztyp");
-
-        if (betrag == null || betrag.isEmpty()) {
-            return null;
+        if (("Eingang".equals(type) && amount.signum() < 0)
+                || ("Ausgang".equals(type) && amount.signum() > 0)) {
+            throw row.error("Volksbank booking direction conflicts with amount.");
         }
-
-        LocalDate timestamp = parseDate(buchungsdatum, "dd.MM.yy");
-        BigDecimal amount = parseAmount(betrag);
-        String merchant = extractMerchant(debtor, creditor, umsatztyp);
-        String description = parseString(verwendungszweck);
-
-        return createTransaction(timestamp, amount, merchant, description, SOURCE);
-    }
-
-    private String extractMerchant(String debtor, String creditor, String umsatztyp) {
-        if ("Ausgang".equals(umsatztyp)) {
-            return parseString(creditor);
-        } else {
-            return parseString(debtor);
-        }
-    }
-
-    public List<Transaction> parse(String csvContent) {
-        try {
-            return parseLines(csvContent);
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to parse Volksbank CSV: " + e.getMessage(), e);
-        }
+        return new Transaction(recordId(row), exportIban,
+                bookingDate(row, row.value(columns, "Buchungsdatum"), BOOKING_DATE),
+                amount, optionalText(counterparty),
+                optionalText(row.value(columns, "Verwendungszweck")));
     }
 }

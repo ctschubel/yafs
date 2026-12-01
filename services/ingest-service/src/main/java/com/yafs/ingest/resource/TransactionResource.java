@@ -1,45 +1,55 @@
 package com.yafs.ingest.resource;
 
 import com.yafs.ingest.domain.service.IngestionService;
+import com.yafs.ingest.parsing.CsvValidationException;
+import io.quarkus.runtime.annotations.RegisterForReflection;
+import io.smallrye.common.annotation.Blocking;
 import jakarta.inject.Inject;
-import jakarta.ws.rs.*;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.HeaderParam;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.jboss.logging.Logger;
+
+import java.util.Map;
 
 @Path("/api/v1/transactions")
 @Produces(MediaType.APPLICATION_JSON)
-@Consumes(MediaType.APPLICATION_JSON)
 public class TransactionResource {
-
-    private static final Logger LOG = Logger.getLogger(TransactionResource.class);
+    private final IngestionService ingestionService;
 
     @Inject
-    IngestionService ingestionService;
+    public TransactionResource(IngestionService ingestionService) {
+        this.ingestionService = ingestionService;
+    }
 
     @POST
     @Path("/import")
     @Consumes(MediaType.TEXT_PLAIN)
-    public Response importTransactions(String csvContent) {
+    @Blocking
+    public Response importTransactions(@HeaderParam("X-User-Id") String userId,
+                                       @QueryParam("format") String format, byte[] csv) {
         try {
-            LOG.info("Received CSV import request");
-            int count = ingestionService.ingestCsv(csvContent);
-            return Response.ok()
-                    .entity("{\"status\":\"success\",\"imported\":" + count + "}")
-                    .build();
-        } catch (Exception e) {
-            LOG.errorf("Import failed: %s", e.getMessage());
+            var result = ingestionService.ingestCsv(userId, format, csv);
+            return Response.status(result.successful() ? Response.Status.OK : Response.Status.SERVICE_UNAVAILABLE)
+                    .entity(result).build();
+        } catch (CsvValidationException e) {
             return Response.status(Response.Status.BAD_REQUEST)
-                    .entity("{\"status\":\"error\",\"message\":\"" + e.getMessage() + "\"}")
+                    .entity(new ValidationError("invalid_csv", e.getMessage(), e.line(), 0))
                     .build();
         }
     }
 
     @GET
     @Path("/health")
-    public Response health() {
-        return Response.ok()
-                .entity("{\"status\":\"UP\"}")
-                .build();
+    public Map<String, String> health() {
+        return Map.of("status", "UP");
     }
+
+    @RegisterForReflection
+    public record ValidationError(String status, String message, Integer line, int confirmed) {}
 }

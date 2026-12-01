@@ -1,271 +1,150 @@
-# YAFS Architecture Documentation
+# YAFS-Architektur
 
-## 1. System Overview
+Stand: 19.11.2026. Dieses Dokument beschreibt das bestehende Zielbild und grenzt
+es vom belegbaren Implementierungsstand ab. Details der Prüfung stehen in der
+[Bestandsaufnahme](current-state.md), Arbeitsregeln in der [Constitution](constitution.md).
 
-YAFS (Yet Another Finance Service) is an event-driven data platform for processing and analyzing financial transactions. The system demonstrates modern FinTech backend patterns using a clean architecture with clear separation of concerns.
+## Ziel und fachlicher Umfang
 
-### Scope
-- CSV import of bank transactions
-- Real-time transaction enrichment and classification
-- Persistent storage with PostgreSQL
-- Optional search and analytics via Elasticsearch
+YAFS demonstriert eine eventbasierte Verarbeitung von Bankumsätzen:
+CSV einlesen, normalisieren, klassifizieren und dauerhaft speichern.
+EUR ist der bisherige MVP-Scope. Benutzerverwaltung, UI, ML-basierte
+Betrugserkennung und Multi-Currency-Verarbeitung sind bisher ausgeschlossen.
+Eine Bank-API statt CSV ist eine mögliche spätere Eingangsquelle.
 
-### Out of Scope
-- User authentication/authorization
-- Real-time dashboard or UI
-- ML-based fraud detection
-- Multi-currency support
+Elasticsearch/Kibana bleiben optional. Reporting, zusätzliche Alerts und
+Benachrichtigungen sind Erweiterungsideen ohne verbindlichen Contract.
 
----
+## Zielbild und Verantwortungen
 
-## 2. Architecture Principles
-
-| Principle | Rationale |
-|-----------|-----------|
-| **Event-Driven** | Decoupling services enables independent scaling and replay capability |
-| **Immutable Events** | Financial data must not be mutated; new insights create new events |
-| **Single Source of Truth** | PostgreSQL holds the authoritative state; Kafka is only for transport |
-| **Loose Coupling** | Services communicate via events, not direct API calls |
-| **Fail Fast** | Invalid data is rejected early in the pipeline |
-
----
-
-## 3. Technology Stack
-
-| Component | Technology | Justification |
-|-----------|------------|---------------|
-| Ingestion | Quarkus | Fast startup, low memory, ideal for burst traffic |
-| Processing | Spring Boot | Rich ecosystem, mature ecosystem for business logic |
-| Streaming | Apache Kafka | Industry standard, reliable delivery, replay capability |
-| Schema Registry | Confluent Schema Registry | Schema management, evolution, validation |
-| Storage | PostgreSQL | ACID compliance, reliable for financial data |
-| Search (optional) | Elasticsearch | Full-text search, aggregations |
-| Build | Maven | Monorepo with multi-module setup |
-
----
-
-## 4. Data Flow
-
-```
-CSV/REST → Ingestion Service → Kafka (raw-transactions)
-                                         ↓
-                              Classification Service
-                                         ↓
-                              Kafka (enriched-transactions)
-                                         ↓
-                              Persistence Service
-                                         ↓
-                              PostgreSQL → Elasticsearch (optional)
+```text
+CSV / HTTP
+    |
+    v
+Ingestion (Quarkus; lokal bis Kafka geprüft)
+    |    RawTransaction
+    v
+Kafka: raw-transactions
+    |
+    v
+Classification (Spring Boot; nur Maven-Modul vorhanden)
+    |    EnrichedTransaction
+    v
+Kafka: enriched-transactions
+    |
+    v
+Persistence (Spring Boot; nur Maven-Modul vorhanden)
+    |
+    v
+PostgreSQL (geplanter führender Datenbestand)
+    |
+    +--> Elasticsearch (optionaler abgeleiteter Index)
 ```
 
-### Pipeline Stages
+Die Stufen kommunizieren im Zielbild über Events, nicht über synchrone
+Serviceaufrufe. Der HTTP-Import ist der bisherige externe Einstieg. PostgreSQL
+ist als führender Datenspeicher vorgesehen. Kafka ermöglicht eine zeitlich
+begrenzte Wiederverarbeitung innerhalb seiner Retention, ohne damit ein
+vollständiges Event-Sourcing-System festzulegen.
 
-1. **Ingestion**: Validates, normalizes, publishes raw events
-2. **Classification**: Enriches with merchant normalization, categories
-3. **Persistence**: Stores final transaction, builds search index
+| Komponente | Verantwortung | Bestehende Implementierung |
+| --- | --- | --- |
+| [Ingestion](components/ingestion.md) | Gewähltes CSV-Profil validieren, Buchungen normalisieren, stabile IDs vergeben und Raw-Events veröffentlichen. | DKB- und Volksbank-Import sowie Kafka-Veröffentlichung geprüft. |
+| [Classification](components/classification.md) | Gegenpartei/Kategorie ergänzen; Wiederkehrerkennung noch zu präzisieren. | POM und Abhängigkeiten, keine Anwendung. |
+| [Persistence](components/persistence.md) | Enriched-Events dauerhaft und wiederholbar sicher speichern. | POM und Abhängigkeiten, keine Anwendung. |
+| [Contracts](../contracts/README.md) | Gemeinsame Eventstrukturen und Schnittstellensemantik. | Avro-Schemas/Codegenerierung; HTTP-Vertrag und Event-Semantik. |
 
----
+Benutzer, Konto und Zeilenhash bleiben über die Eventstufen erhalten.
+Persistence sichert die Eindeutigkeit dieses Schlüssels in PostgreSQL gemäß
+[ADR 0006](decisions/0006-csv-row-hash.md).
+Ingestion darf die Buchung bei einem Wiederimport erneut veröffentlichen.
 
-## 5. Component Design
+## Technische Ausgangsbasis
 
-### Ingestion Service (Quarkus)
+Die folgenden Versionen sind aus den aktuellen POMs bzw. Compose übernommen;
+sie stellen keine Aussage über aktuelle Empfehlungen oder verfügbare Updates dar.
 
-**Responsibilities:**
-- Accept CSV uploads via REST API (text/plain)
-- Auto-detect bank format (DKB, Volksbank supported)
-- Parse and normalize transaction data
-- Publish to `raw-transactions` topic
+| Bereich | Konfiguration |
+| --- | --- |
+| Build | Maven-Multimodul mit Parent und Contracts plus drei Services; kein Wrapper. |
+| Java | Compilerziel 21 für Ingestion und 17 für Contracts und Spring-Boot-Module. |
+| Quarkus | 4.0.1 für Ingestion. JVM unter Java 21 und natives Linux-Binary mit Mandrel für Java 25 geprüft. |
+| Spring Boot | 3.2.0 für Classification und Persistence. |
+| Avro | 1.12.2 mit Java-Generierung im Contracts-Modul. |
+| Kafka-Client | 4.2.2 über den Quarkus-BOM für Ingestion. 3.6.0 für die Spring-Boot-Module. |
+| Confluent | 7.5.0 im Parent und für Broker/ZooKeeper/Registry-Images. |
+| CSV | Apache Commons CSV 1.10.0. |
+| Speicherung | PostgreSQL 15 als Compose-Image. |
+| Optionale Suche | Elasticsearch/Kibana 8.10.0. |
 
-**Supported CSV Formats:**
-| Format | Detection | Parser Class |
-|--------|-----------|--------------|
-| DKB | Contains "Bezeichnung Auftragskonto" | `DkbCsvParser` |
-| Volksbank | Contains "Buchungsdatum" | `VolksbankCsvParser` |
+Maven-Abhängigkeiten belegen keine ausführbare Anwendung. Insbesondere sind
+Spring-Boot-Startklassen und Migrationen noch nicht vorhanden. Die beiden
+Spring-Boot-Pluginversionen sind derzeit nicht explizit verwaltet.
 
-**API Contract:**
-```yaml
-POST /api/v1/transactions/import
-Content-Type: text/plain
+## Contracts und fachliche Bedeutung
 
-Response: {"status": "success", "imported": 25}
-```
+- [RawTransaction](../contracts/events/raw-transaction.md) gehört zum Topic
+  `raw-transactions`; [EnrichedTransaction](../contracts/events/enriched-transaction.md)
+  zu `enriched-transactions` im Zielbild.
+- Strukturelle Quelle sind die Avro-Dateien unter `contracts/src/main/avro/`.
+  Datums- und Betragsstrings werden dadurch nicht automatisch fachlich validiert.
+- Der [HTTP-Vertrag](../contracts/http/ingestion.openapi.yaml) beschreibt
+  Benutzer-Header, Format, Validierungsfehler und bestätigte Publikationen.
+- Der [Buchungsvertrag](../contracts/events/transaction-mvp.md) definiert
+  die gemeinsamen Felder. `bookingDate` ist ein Datum ohne Uhrzeit.
+- Der Zeilenhash dient als Kafka-Key. Die Schema Registry hat bestätigt, dass
+  die neuen Schema-Versionen frühere Events lesen können.
 
-**Output Event:**
-```avro
-{
-  "transactionId": "string",
-  "timestamp": "string (ISO-8601 date)",
-  "amount": "string (decimal)",
-  "currency": "string",
-  "merchant": "string",
-  "description": "string",
-  "source": "string"
-}
-```
+## Validierung, Zustellung und Fehler
 
----
+Ingestion validiert die gesamte Datei vor dem ersten Send. Die
+[Importregeln](decisions/0003-import-validation-and-acknowledgement.md)
+definieren HTTP 400 für Validierungsfehler und HTTP 503 mit Teilzählern
+bei Kafka-Fehlern. Ein erneuter Import verwendet denselben Zeilenhash.
+Bereits bestätigte Sends bleiben bei einem späteren Sendefehler bestehen.
+Die noch geplante Datenbankeindeutigkeit beschreibt
+[ADR 0005](decisions/0005-deduplication-in-persistence.md).
+Die Fehlerstrategie für Consumer steht unter Q-10 im [Register](open-questions.md).
 
-### Classification Service (Spring Boot)
+## Lokale Infrastruktur
 
-**Responsibilities:**
-- Consume `raw-transactions`
-- Normalize merchant names
-- Assign categories
-- Detect recurring payments
-- Publish to `enriched-transactions`
+[Compose](../infrastructure/docker-compose.yml) definiert einen Broker mit
+ZooKeeper, Schema Registry, AKHQ und PostgreSQL. Elasticsearch/Kibana sind nur
+mit dem Profil `with-es` enthalten. Die Datei enthält keine YAFS-Anwendungen,
+keine expliziten Topic-Definitionen und keine fachlichen DB-Migrationen.
 
-**Business Rules:**
-- Category mapping (merchant → category)
-- Recurring detection (same merchant + regular interval)
+Containerinterner Kafka-Listener ist `kafka:9092`. Ingestion auf dem Host
+verwendet `localhost:29092`, Schema Registry unter `localhost:8081` und
+HTTP-Port 8082. AKHQ verwendet Port 8080.
+Start- und Testbefehle stehen im [Ingest-README](../services/ingest-service/README.md).
 
----
+## Speicherung, Betrieb und Prüfung
 
-### Persistence Service (Spring Boot)
+Ein relationaler Transaktionsbestand ist vorgesehen; verbindliche Typen,
+Eindeutigkeit, Kontoidentität und Migrationen stehen noch aus. Das frühere
+SQL-Beispiel ist keine vorhandene Migration. Eine Suchprojektion darf den
+führenden PostgreSQL-Datenbestand nicht ersetzen.
 
-**Responsibilities:**
-- Consume `enriched-transactions`
-- Store in PostgreSQL
-- Optional: Index in Elasticsearch
+Ingestion hat die Health-Erweiterung und eine eigene statische Health-Resource.
+Der statische `UP`-Endpunkt prüft keine Pipeline. Textlogging ist konfiguriert;
+JSON-Logging, Metriken, Tracing und Consumer-Observability sind offene
+Erweiterungen. Spring-Actuator-Abhängigkeiten starten ohne Anwendung noch
+keine Endpunkte.
 
-**Schema:**
-```sql
-transactions (
-  id UUID PRIMARY KEY,
-  transaction_id VARCHAR(255) UNIQUE,
-  timestamp TIMESTAMP,
-  amount DECIMAL(19,4),
-  currency VARCHAR(3),
-  merchant VARCHAR(255),
-  merchant_normalized VARCHAR(255),
-  category VARCHAR(50),
-  description TEXT,
-  source VARCHAR(50),
-  is_recurring BOOLEAN,
-  created_at TIMESTAMP DEFAULT NOW()
-)
-```
+Der Quarkus-Build, 26 Unit-Tests und der HTTP-Import gegen einen lokalen
+Kafka- und Registry-Stack wurden erfolgreich geprüft. Der Test las Avro-Events
+aus dem Topic zurück. [Prüfnachweise](specs/001-csv-import/tasks.md)
 
----
+## Entscheidungen und nächstes Inkrement
 
-## 6. Event Schema Design (Apache Avro)
+Bestehende Grundlagen: [ADR 0001](decisions/0001-event-driven-pipeline.md),
+[ADR 0002](decisions/0002-avro-contracts.md). Neue bestätigte Importregeln:
+[ADR 0003](decisions/0003-import-validation-and-acknowledgement.md),
+[ADR 0004](decisions/0004-account-scoped-deduplication.md),
+[ADR 0005](decisions/0005-deduplication-in-persistence.md).
 
-We use Apache Avro with Confluent Schema Registry for type-safe event serialization with schema evolution support.
-
-### Schema Registry
-- **URL**: http://localhost:8081
-- **Compatibility**: BACKWARD (consumers can read old schemas)
-
-### Raw Transaction Event (Avro)
-```avro
-{
-  "type": "record",
-  "name": "RawTransaction",
-  "namespace": "yafs.events",
-  "fields": [
-    {"name": "transactionId", "type": "string"},
-    {"name": "timestamp", "type": "string"},
-    {"name": "amount", "type": "string"},
-    {"name": "currency", "type": "string", "default": "EUR"},
-    {"name": "merchant", "type": "string"},
-    {"name": "description", "type": "string"},
-    {"name": "source", "type": "string"}
-  ]
-}
-```
-
-**Note:** Simplified to string types for MVP. Can be enhanced to proper uuid/timestamp/decimal types in future.
-
-### Enriched Transaction Event (Avro)
-```avro
-{
-  "type": "record",
-  "name": "EnrichedTransaction",
-  "namespace": "yafs.events",
-  "fields": [
-    {"name": "transactionId", "type": "string"},
-    {"name": "timestamp", "type": "string"},
-    {"name": "amount", "type": "string"},
-    {"name": "currency", "type": "string", "default": "EUR"},
-    {"name": "merchant", "type": "string"},
-    {"name": "merchantNormalized", "type": "string"},
-    {"name": "category", "type": "string"},
-    {"name": "description", "type": "string"},
-    {"name": "source", "type": "string"},
-    {"name": "isRecurring", "type": "boolean", "default": false}
-  ]
-}
-```
-
-### Topics & Schema Mapping
-| Topic | Schema | Key |
-|-------|--------|-----|
-| raw-transactions | RawTransaction | transactionId |
-| enriched-transactions | EnrichedTransaction | transactionId |
-
----
-
-## 7. Error Handling Strategy
-
-| Scenario | Strategy |
-|----------|----------|
-| Invalid CSV | Reject with 400, log details |
-| Kafka publish failure | Retry 3x, then dead-letter queue |
-| Classification failure | Skip, log to error topic, alert |
-| Database write failure | Retry, escalate to alert |
-
----
-
-## 8. Scalability Considerations
-
-- **Ingestion**: Stateless, horizontal scaling via Kubernetes
-- **Classification**: Consumer groups for parallel processing
-- **Persistence**: Connection pooling, read replicas (future)
-- **Kafka**: Partitioning by transactionId for ordering
-
----
-
-## 9. Testing Strategy
-
-- **Unit Tests**: JUnit 5 per service
-- **Integration Tests**: Testcontainers for Kafka, PostgreSQL
-- **Contract Tests**: Consumer-driven contracts between services
-
----
-
-## 10. Observability
-
-- **Logging**: Structured JSON logs (JSON Log Layout)
-- **Metrics**: Micrometer → Prometheus
-- **Tracing**: OpenTelemetry (optional)
-- **Health Checks**: Spring Boot Actuator + Quarkus Health
-
----
-
-## 11. Future Considerations
-
-- OpenAPI/Swagger documentation
-- GitHub Actions CI/CD pipeline
-- Kubernetes manifests (Helm charts)
-- Fraud detection module
-- Multi-currency support
-- Real-time notifications
-
----
-
-## 12. Directory Structure
-
-```
-yafs/
-├── services/
-│   ├── ingest-service/          # Quarkus - CSV ingestion
-│   │   └── README.md           # Service documentation
-│   ├── classification-service/ # Spring Boot (TODO)
-│   └── persistence-service/    # Spring Boot (TODO)
-├── contracts/                   # Avro schemas
-├── infrastructure/             # Docker Compose
-├── docs/
-│   └── architecture.md
-└── pom.xml
-```
-
-> Note: Test data (CSV files) are excluded via `.gitignore` and should be placed in service-specific test resources.
+Der [CSV-Import](specs/001-csv-import/spec.md) ist bis Kafka umgesetzt.
+[Klassifizierung](specs/002-rule-based-classification/spec.md)
+und [Persistenz](specs/003-transaction-persistence/spec.md) sind nachgelagerte
+Entwürfe. Kubernetes, CI/CD, komplexe Analytik und zusätzliche Infrastruktur
+werden erst bei konkretem Bedarf ausgearbeitet.

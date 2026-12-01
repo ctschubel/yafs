@@ -1,148 +1,72 @@
 # Ingest Service
 
-The Ingest Service is the entry point for importing financial transaction data into the YAFS platform. It handles CSV files from different banks and transforms them into a standardized Avro event format for Kafka.
+Der Ingest Service importiert EUR-Bankumsätze aus DKB- und
+Volksbank-CSV-Dateien. Er verwendet das [gemeinsame Buchungsmodell](../../contracts/events/transaction-mvp.md)
+und veröffentlicht Avro-Events auf `raw-transactions`.
 
-## Purpose
+## Lokal starten
 
-- **Single Entry Point**: REST API accepts CSV imports from various bank formats
-- **Normalization**: Transforms different CSV structures into a unified event model
-- **Publishing**: Sends standardized events to Kafka (`raw-transactions` topic)
-
-## Architecture
-
-```
-CSV File → REST Endpoint → Parser (DKB/Volksbank) → Domain Model → Kafka (Avro)
-```
-
-## Supported Formats
-
-| Bank | Format Details |
-|------|----------------|
-| **DKB** | Semicolon-separated, columns like "Buchungstag", "Betrag", "Name Zahlungsbeteiligter" |
-| **Volksbank** | Semicolon-separated, columns like "Buchungsdatum", "Betrag (€)", "Zahlungspflichtige*r" |
-
-The service auto-detects the format based on CSV headers.
-
-## Domain Model
-
-### Transaction (Internal)
-
-```java
-public class Transaction {
-    private UUID transactionId;    // Generated UUID
-    private LocalDate timestamp;   // Booking date
-    private BigDecimal amount;     // Transaction amount
-    private String currency;       // EUR (default)
-    private String merchant;      // Counterparty name
-    private String description;   // Remittance information
-    private String source;        // "DKB" or "Volksbank"
-}
-```
-
-### RawTransaction (Avro - Kafka)
-
-```avro
-{
-  "type": "record",
-  "name": "RawTransaction",
-  "namespace": "yafs.events",
-  "fields": [
-    {"name": "transactionId", "type": "string"},
-    {"name": "timestamp", "type": "string"},
-    {"name": "amount", "type": "string"},
-    {"name": "currency", "type": "string", "default": "EUR"},
-    {"name": "merchant", "type": "string"},
-    {"name": "description", "type": "string"},
-    {"name": "source", "type": "string"}
-  ]
-}
-```
-
-## Design Decisions
-
-### Why separate Parser Interface?
-
-The `TransactionParser` interface allows easy extensibility:
-
-```java
-public interface TransactionParser {
-    String getFormatName();  // For logging/debugging
-    List<Transaction> parse(String csvContent);
-}
-```
-
-Adding support for a new bank (e.g., Comdirect) only requires:
-1. Create new parser class implementing `TransactionParser`
-2. Register in `CsvParserFactory`
-3. No changes to business logic needed
-
-### Why CSV parsing in the service?
-
-CSV is the most common export format for German banks. Other formats (JSON, XML, API) can be added later as additional parsers implementing the same interface.
-
-### Why Avro for Kafka?
-
-- Schema Registry ensures type safety
-- Backward compatibility when schema evolves
-- Industry standard for event streaming
-
-### Why not Decimal type in Avro?
-
-Initially used `decimal` type but simplified to `string` for the MVP. The classification service handles amount parsing. Can be migrated to proper decimal later.
-
-## API
-
-### Import Transactions
+Aus dem Projektstamm mit JDK 21 oder höher, Maven und Docker Compose:
 
 ```bash
-POST /api/v1/transactions/import
-Content-Type: text/plain
-
-<CSV content>
+docker compose -f infrastructure/docker-compose.yml up -d kafka schema-registry
+mvn -pl services/ingest-service -am package
+java -jar services/ingest-service/target/quarkus-app/quarkus-run.jar
 ```
 
-**Response:**
-```json
-{"status": "success", "imported": 25}
-```
+Der Service verwendet standardmäßig HTTP-Port 8082, Kafka unter
+`localhost:29092` und Schema Registry unter `http://localhost:8081`.
+`yafs.ingest.publish-timeout` begrenzt die Wartezeit auf Bestätigungen für
+den gesamten Versand. Der Standardwert ist 30 Sekunden. Der HTTP-Body ist
+standardmäßig auf 5 MiB begrenzt.
 
-### Health Check
+## Native Linux-Binary bauen
+
+Das Maven-Profil `native` verwendet Quarkus Native Image. Mit Docker läuft
+die Kompilierung im Mandrel-Builder für Java 25.
 
 ```bash
-GET /api/v1/transactions/health
+mvn -pl services/ingest-service -am package -Dnative -Dquarkus.native.container-build=true
+./services/ingest-service/target/ingest-service-1.0.0-SNAPSHOT-runner
 ```
 
-## Configuration
+Das Binary verwendet die gleichen Importbefehle und Laufzeitoptionen wie der
+JVM-Dienst. Der Native-Build führt die Unit-Tests in der JVM aus. Für die
+Laufzeitprüfung das Binary starten und einen erfolgreichen Import, einen
+Validierungsfehler sowie einen Kafka-Timeout prüfen.
 
-`src/main/resources/application.properties`:
-
-```properties
-# Kafka
-kafka.bootstrap.servers=localhost:9092
-schema.registry.url=http://localhost:8081
-
-# HTTP
-quarkus.http.port=8080
-```
-
-## Dependencies
-
-- **Quarkus**: REST endpoints, CDI, health checks
-- **Apache Commons CSV**: CSV parsing
-- **Confluent Kafka Avro Serializer**: Schema Registry integration
-- **YAFS Contracts**: Avro schema definitions
-
-## Running
+## CSV importieren
 
 ```bash
-# Start infrastructure
-docker compose -f infrastructure/docker-compose.yml up -d
-
-# Start service
-cd services/ingest-service
-mvn quarkus:dev
+curl -sS 'http://localhost:8082/api/v1/transactions/import?format=dkb' \
+  -H 'X-User-Id: beispiel' \
+  -H 'Content-Type: text/plain; charset=UTF-8' \
+  --data-binary @export.csv
 ```
 
-## Testing
+Für Volksbank-Exporte ist `format=voba` vorgesehen. Die Datei liefert die
+eigene IBAN. Die [CSV-Profile](../../docs/specs/001-csv-import/csv-profiles.md)
+beschreiben Header, Datumsformate und Kontoermittlung.
 
-Test CSV files should be placed in `services/ingest-service/src/test/resources/` for unit tests.
+- HTTP 200 enthält die Anzahl Kafka-bestätigter Events.
+- HTTP 400 enthält den Validierungsfehler und die Zeilennummer, soweit bekannt.
+  Der Import veröffentlicht in diesem Fall keine Events.
+- HTTP 503 enthält getrennte Zähler für bestätigte, unbestätigte und
+  noch nicht versuchte Events. Derselbe Export kann erneut gesendet werden.
+
+Jede Buchung erhält einen SHA-256-Hash des vollständigen CSV-Datensatzes. Die
+Position in der Datei spielt dabei keine Rolle. PostgreSQL soll später die
+Kombination aus Benutzer, eigener IBAN und Hash zur Deduplizierung verwenden.
+
+Die Antwortschemas stehen im [HTTP-Vertrag](../../contracts/http/ingestion.openapi.yaml).
+`GET /api/v1/transactions/health` meldet, ob die REST-Resource antwortet.
+Quarkus Health liegt unter `/health`.
+
+## Tests
+
+```bash
+mvn -pl services/ingest-service -am test
+```
+
+Die Tests verwenden synthetische CSV-Zeilen. Sie prüfen beide Bankprofile,
+die Vorvalidierung, den Originaltext-Hash und simulierte Kafka-Bestätigungen.

@@ -2,17 +2,38 @@
   "type": "record",
   "name": "RawTransaction",
   "namespace": "yafs.events",
-  "doc": "Raw transaction event from ingestion service",
+  "doc": "Raw transaction event from ingestion service. User and account may be null when reading legacy events.",
   "fields": [
     {
       "name": "transactionId",
       "type": "string",
-      "doc": "Unique transaction identifier"
+      "doc": "SHA-256 of the original CSV record on new events. Scope by userId and accountIban. Legacy events carry a UUID."
     },
     {
-      "name": "timestamp",
+      "name": "userId",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "Import user. Required on new events."
+    },
+    {
+      "name": "accountIban",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "Own account from the export. Required on new events."
+    },
+    {
+      "name": "bookingDate",
       "type": "string",
-      "doc": "Transaction timestamp in ISO-8601 format"
+      "doc": "ISO booking date (YYYY-MM-DD).",
+      "aliases": [
+        "timestamp"
+      ]
     },
     {
       "name": "amount",
@@ -26,19 +47,28 @@
       "doc": "Currency code (ISO 4217)"
     },
     {
-      "name": "merchant",
-      "type": "string",
-      "doc": "Original merchant name from bank statement"
+      "name": "counterpartyName",
+      "type": [
+        "null",
+        "string"
+      ],
+      "doc": "Counterparty name from the perspective of the imported account.",
+      "aliases": [
+        "merchant"
+      ],
+      "default": null
     },
     {
-      "name": "description",
-      "type": "string",
-      "doc": "Transaction description"
-    },
-    {
-      "name": "source",
-      "type": "string",
-      "doc": "Source bank or import method"
+      "name": "purpose",
+      "type": [
+        "null",
+        "string"
+      ],
+      "doc": "Payment reference from the bank export.",
+      "aliases": [
+        "description"
+      ],
+      "default": null
     }
   ]
 }

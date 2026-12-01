@@ -1,270 +1,91 @@
-# YAFS – Yet Another Finance Service
+# YAFS — Yet Another Finance Service
 
-YAFS is an event-driven finance data platform for processing and analyzing transactions. The project's goal is to demonstrate a realistic backend architecture that uses typical patterns from modern data/FinTech systems.
+YAFS ist ein Backend-Demonstrator für die Verarbeitung und Analyse von
+Bankumsätzen. Das Projekt verbindet CSV-Import, eventbasierte Verarbeitung,
+Klassifizierung und geplante dauerhafte Speicherung. Die Entwicklung folgt
+Spec-Driven Development; Einstieg ist [AGENTS.md](AGENTS.md).
 
----
+## Aktueller Stand
 
-## 🧠 Architecture Overview
+Stand 01.12.2026.
 
-The system is based on an **event-driven pipeline** with immutable transaction events.
+| Bereich | Stand |
+| --- | --- |
+| CSV-Import | DKB- und Volksbank-Import mit vollständiger Validierung, stabilem Hash und bestätigten Kafka-Sends. |
+| Tests | 26 Unit-Tests sowie lokale JVM- und Native-Prüfungen der HTTP-API mit Kafka und Schema Registry. |
+| Events | RawTransaction und EnrichedTransaction als Avro-Schemas mit Java-Codegenerierung vorhanden. |
+| Classification | Spring-Boot-Maven-Modul vorbereitet; noch kein Anwendungscode. |
+| Persistence | Spring-Boot-Maven-Modul vorbereitet; noch keine Consumer, Entitäten oder Migrationen. |
+| Infrastruktur | Compose für Kafka, ZooKeeper, Registry, AKHQ und PostgreSQL; Elasticsearch/Kibana optional. Keine Anwendungsservices enthalten. |
+
+Ingestion wurde bis zur Veröffentlichung in Kafka geprüft. Classification
+und Persistence sind im Zielbild beschrieben.
+[Prüfnachweise](docs/specs/001-csv-import/tasks.md)
+
+## Zielarchitektur
 
 ```text
-Client / CSV Import
-        ↓
-Ingestion Service (Quarkus)
-        ↓
-Apache Kafka (raw-transactions)
-        ↓
-Classification Service (Spring Boot)
-        ↓
-Apache Kafka (enriched-transactions)
-        ↓
-Persistence Service (Spring Boot)
-        ↓
-PostgreSQL (Source of Truth)
-        ↓
-(optional) Elasticsearch (Search / Analytics Index)
+CSV / HTTP
+    → Ingestion (Quarkus)
+    → Kafka: raw-transactions
+    → Classification (Spring Boot, geplant)
+    → Kafka: enriched-transactions
+    → Persistence (Spring Boot, geplant)
+    → PostgreSQL (geplanter führender Datenspeicher)
+    → optionaler Elasticsearch-Index
 ```
 
----
+## Beschlossenes Importverhalten
 
-## ⚙️ Components
+Der Aufrufer übergibt die Benutzer-ID als Pflicht-Header. Jeder Import erhält
+zusätzlich einen eindeutigen Kontobezug. Das MVP akzeptiert nur Buchungen in
+EUR. Die gesamte Datei wird vor dem ersten Versand geprüft. Ungültige
+Buchungszeilen führen zur Ablehnung. Nur ausdrücklich erkannte Informationszeilen
+werden ignoriert. Der Aufrufer gibt das CSV-Format an. Wiederholte
+Veröffentlichungen sind zulässig. Unveränderte CSV-Zeilen ergeben denselben
+SHA-256-Hash. Pro Benutzer, Konto und Hash bleibt der bestehende Datensatz
+bei erneuter Lieferung unverändert.
+Erfolg bedeutet bestätigte Kafka-Veröffentlichung.
 
-### 1. Ingestion Service (Quarkus)
+Persistente Deduplizierung folgt mit Spec 003. Details zur Importantwort und
+den Profilen stehen in der [CSV-Import-Spec](docs/specs/001-csv-import/spec.md).
 
-The Ingestion Service is the only synchronous entry point into the system.
+## Build und lokale Infrastruktur
 
-**Tasks:**
-
-* CSV import of bank transactions
-* Validation and normalization
-* Transformation into a unified event format
-* Publishing to Kafka
-
-**Technology:**
-
-* Quarkus
-* Kafka Producer
-* REST API
-
-**Why Quarkus?**
-
-* Fast startup time
-* Efficient resource consumption
-* Well suited for "burst traffic" in the ingestion layer
-
----
-
-### 2. Classification Service (Spring Boot)
-
-This service enriches raw transactions with additional information.
-
-**Tasks:**
-
-* Merchant normalization
-* Category assignment (e.g., Food, Travel, Subscription)
-* Detection of recurring payments
-* Rule-based classification (later expandable)
-
-**Technology:**
-
-* Spring Boot
-* Kafka Consumer/Producer
-
----
-
-### 3. Persistence Service (Spring Boot)
-
-The Persistence Service is responsible for permanent storage and optional search indexes.
-
-**Tasks:**
-
-* Storage of final transactions
-* Aggregations and reporting foundation
-* optional: Building a search index
-
-**Technology:**
-
-* PostgreSQL (Source of Truth)
-* optional Elasticsearch for search & analytics
-* Kafka Consumer
-
----
-
-## 📬 Event Streaming
-
-The system uses:
-
-* Apache Kafka
-
-### Topics:
-
-* `raw-transactions`
-* `enriched-transactions`
-* `alerts` (optional extension)
-
-### Properties:
-
-* Immutable events
-* At-least-once delivery
-* Consumers can scale independently
-
----
-
-## 🧱 Data Model (Simplified)
-
-### Raw Transaction
-
-```json
-{
-  "transactionId": "uuid",
-  "timestamp": "2026-05-15T12:00:00",
-  "amount": 49.99,
-  "currency": "EUR",
-  "merchant": "REWE",
-  "description": "Kartenzahlung REWE Hamburg",
-  "source": "ING"
-}
-```
-
-### Enriched Transaction
-
-```json
-{
-  "transactionId": "uuid",
-  "category": "Groceries",
-  "merchantNormalized": "REWE",
-  "isRecurring": false
-}
-```
-
----
-
-## 🗄️ Storage Strategy
-
-### PostgreSQL (System of Record)
-
-* Structured, relational storage
-* ACID guarantees
-* Reporting & aggregations via SQL
-
-### Elasticsearch (optional)
-
-* Full-text search
-* Flexible filters
-* Fast aggregated queries
-
-**Example Queries:**
-
-* "All Amazon purchases > 100€"
-* "All restaurant expenses in the last month"
-
----
-
-## 🐳 Infrastructure
-
-Local development is done entirely via Docker Compose:
-
-* Kafka Cluster
-* PostgreSQL
-* optional Elasticsearch + Kibana
-* All services
-
-Base:
-
-* Docker
-
-Start:
+Für den Reactor wird JDK 21 benötigt. Ingestion verwendet Quarkus 4.
+Contracts und Spring-Boot-Module kompilieren für Java 17.
+Ein Maven-Wrapper ist noch nicht vorhanden.
 
 ```bash
-docker compose up
+# Importmodul einschließlich seiner Reactor-Abhängigkeiten testen
+mvn -pl services/ingest-service -am test
+
+# Compose-Konfiguration prüfen
+docker compose -f infrastructure/docker-compose.yml config --quiet
+
+# Nur Infrastruktur starten
+docker compose -f infrastructure/docker-compose.yml up -d
+
+# Optional Elasticsearch und Kibana ergänzen
+docker compose -f infrastructure/docker-compose.yml --profile with-es up -d
 ```
 
----
+Compose startet keine YAFS-Anwendungen und legt noch kein fachliches
+Datenbankschema an. Ein Kafka-Broker ist konfiguriert, kein Mehrbroker-Cluster.
+Ingest verwendet Port 8082, AKHQ Port 8080. Hostclients nutzen den Kafka-Listener
+`localhost:29092`. Startvoraussetzungen und Overrides stehen im
+[Ingest-README](services/ingest-service/README.md).
 
-## 📦 Build System
+## Dokumentation
 
-The project uses a Monorepo with Maven Multi-Module Setup:
+- [Dokumentationslandkarte](docs/README.md)
+- [Constitution](docs/constitution.md), [Architektur](docs/architecture.md), [Domäne](docs/domain.md)
+- [Contracts](contracts/README.md) und [offene Entscheidungen](docs/open-questions.md)
+- [Importplan](docs/specs/001-csv-import/plan.md) und [Aufgaben](docs/specs/001-csv-import/tasks.md)
+- [Klassifizierungsentwurf](docs/specs/002-rule-based-classification/spec.md)
+- [Persistenzentwurf](docs/specs/003-transaction-persistence/spec.md)
+- [Lessons Learned](docs/lessons-learned.md)
 
-* Apache Maven
-
-Modules:
-
-* ingest-service
-* classification-service
-* persistence-service
-
-Advantages:
-
-* Shared build structure
-* Simple local development
-* Clear separation of domains
-
----
-
-## 📁 Repository Structure
-
-```text
-yafs/
-├── services/
-│   ├── ingest-service (Quarkus)
-│   ├── classification-service (Spring Boot)
-│   ├── persistence-service (Spring Boot)
-│
-├── contracts/
-├── infrastructure/
-│   ├── docker-compose.yml
-│
-├── docs/
-│   ├── architecture.md
-│
-└── pom.xml
-```
-
----
-
-## 🎯 Design Decisions
-
-### Why event-driven?
-
-* Decoupling of services
-* Simple horizontal scaling
-* Robust processing (replay possible)
-
----
-
-### Why immutable events?
-
-* Financial data should not be modified
-* New insights → new events instead of updates
-* Better traceability
-
----
-
-### Why PostgreSQL + optional Elasticsearch?
-
-* PostgreSQL as a reliable data foundation
-* Elasticsearch only for optimized search
-* Clear separation: truth vs. query optimization
-
----
-
-## 🚀 Project Goal
-
-This project serves as a demonstrator for:
-
-* Event-driven architecture
-* Kafka-based data pipelines
-* Microservice design (lightweight)
-* Realistic FinTech data processing
-* Production-ready backend patterns
-
----
-
-If you want, I can help you next with:
-
-* Specific **Maven Parent POM Setup**
-* **Kafka Topic Design + Partitioning Strategy**
-* Or a **Docker Compose Setup that is actually directly startable**
-
-That would be the point where the project goes from "good idea" to "real showcase system."
+Ziel ist ein nachvollziehbarer Demonstrator mit überprüfbaren Backend-Mustern.
+Produktionsreife, garantierte At-least-once-Verarbeitung über die ganze Pipeline,
+Retry/DLQ, Metriken, Tracing und Reporting sind noch nicht nachgewiesen.

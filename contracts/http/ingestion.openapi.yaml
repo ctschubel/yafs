@@ -1,0 +1,136 @@
+openapi: 3.0.3
+info:
+  title: YAFS Ingestion API
+  version: 0.2.0
+paths:
+  /api/v1/transactions/import:
+    post:
+      operationId: importTransactions
+      summary: Buchungen aus einem CSV-Export veröffentlichen
+      description: |
+        Der Import liest die eigene IBAN aus der Datei. Alle Buchungen werden
+        vollständig validiert, bevor das erste Event an Kafka geht. Der
+        Erfolgszähler gibt bestätigte Kafka-Events an.
+      parameters:
+        - in: header
+          name: X-User-Id
+          required: true
+          description: Nicht leere Benutzerkennung für alle Buchungen des Imports.
+          schema:
+            type: string
+            minLength: 1
+        - in: query
+          name: format
+          required: true
+          schema:
+            type: string
+            enum: [dkb, voba]
+      requestBody:
+        required: true
+        description: UTF-8 CSV mit Semikolon als Trennzeichen. Eine UTF-8 BOM wird akzeptiert.
+        content:
+          text/plain:
+            schema:
+              type: string
+            example: |
+              IBAN Auftragskonto;Buchungstag;Betrag;Waehrung;Name Zahlungsbeteiligter;Verwendungszweck
+              DE00000000000000000042;15.05.2026;-27,00;Beispielpartner;Beispielzahlung
+      responses:
+        '200':
+          description: Alle zu veröffentlichenden Events wurden von Kafka bestätigt.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportResult'
+              example:
+                status: success
+                confirmed: 1
+                unconfirmed: 0
+                notAttempted: 0
+                ignored: 0
+        '400':
+          description: Ungültiger Request oder CSV-Fehler vor der Veröffentlichung.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+              example:
+                status: invalid_csv
+                message: Invalid booking date.
+                line: 3
+                confirmed: 0
+        '413':
+          description: Der Requestbody überschreitet das konfigurierte Größenlimit.
+        '503':
+          description: |
+            Kafka-Versand fehlgeschlagen oder Zeitlimit erreicht. Der Ausgang
+            unbestätigter Veröffentlichungen ist unklar. Der Aufrufer kann
+            dieselbe Datei erneut senden. Wiederholte Events behalten ihre Buchungs-ID.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportResult'
+              example:
+                status: kafka_timeout
+                confirmed: 1
+                unconfirmed: 1
+                notAttempted: 2
+                ignored: 0
+  /api/v1/transactions/health:
+    get:
+      operationId: transactionResourceHealth
+      summary: Statische Antwort der REST-Resource
+      responses:
+        '200':
+          description: Die Resource liefert UP.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    enum: [UP]
+components:
+  schemas:
+    ImportResult:
+      type: object
+      required: [status, confirmed, unconfirmed, notAttempted, ignored]
+      properties:
+        status:
+          type: string
+          enum: [success, kafka_timeout, kafka_publish_failed]
+        confirmed:
+          type: integer
+          minimum: 0
+          description: Von Kafka bestätigte Events.
+        unconfirmed:
+          type: integer
+          minimum: 0
+          description: An den Kafka-Emitter übergebene Events mit unklarem Ausgang.
+        notAttempted:
+          type: integer
+          minimum: 0
+          description: Für den Upload verbleibende und noch nicht an den Emitter übergebene Events.
+        ignored:
+          type: integer
+          minimum: 0
+          description: Erkannte Informationszeilen.
+    ValidationError:
+      type: object
+      required: [status, message, line, confirmed]
+      properties:
+        status:
+          type: string
+          enum: [invalid_csv]
+        message:
+          type: string
+        line:
+          type: integer
+          nullable: true
+          minimum: 1
+          description: Physische Zeilennummer ab dem Dateianfang, soweit bekannt.
+        confirmed:
+          type: integer
+          enum: [0]
