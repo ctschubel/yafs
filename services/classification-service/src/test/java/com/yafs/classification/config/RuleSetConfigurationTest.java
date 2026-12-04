@@ -20,6 +20,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+/** Checks how the rule configuration is initialized and reloaded at service startup. */
 class RuleSetConfigurationTest {
     private static final Category FALLBACK = new Category("uncategorized", "Sonstiges", "active");
     private final RuleSetCompiler compiler = new RuleSetCompilerImpl();
@@ -29,6 +30,7 @@ class RuleSetConfigurationTest {
     @TempDir
     private Path configDirectory;
 
+    /** Verifies that the bundled configuration is used when no startup file is configured. */
     @Test
     void loadsBundledConfigurationByDefault() {
         contextRunner.run(context -> {
@@ -39,6 +41,7 @@ class RuleSetConfigurationTest {
         });
     }
 
+    /** Verifies that a new application context reloads the configured startup file. */
     @Test
     void reloadsTheConfiguredFileOnRestart() throws IOException {
         PreparedRuleSet config = compiler.compile(new ClassificationConfig(List.of(FALLBACK), List.of(), List.of()));
@@ -58,6 +61,7 @@ class RuleSetConfigurationTest {
                 .isEqualTo(config.version()));
     }
 
+    /** Verifies that a missing configured file fails startup. */
     @Test
     void failsToStartWhenTheConfiguredFileIsMissing() {
         Path file = configDirectory.resolve("missing.json");
@@ -66,6 +70,7 @@ class RuleSetConfigurationTest {
                         .hasRootCauseInstanceOf(java.nio.file.NoSuchFileException.class));
     }
 
+    /** Verifies that invalid configuration content fails startup. */
     @Test
     void failsToStartWhenTheConfiguredFileIsInvalid() throws IOException {
         Path file = Files.writeString(configDirectory.resolve("invalid.json"),
@@ -77,6 +82,7 @@ class RuleSetConfigurationTest {
                         .hasRootCauseInstanceOf(ConfigValidationException.class));
     }
 
+    /** Checks that omitted rule conditions are optional and explicit JSON null conditions are rejected. */
     @ParameterizedTest
     @CsvSource({
             "counterpartyEquals, purposeContainsPhrase",

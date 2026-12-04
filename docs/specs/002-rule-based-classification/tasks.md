@@ -111,3 +111,50 @@ alle 98 Reactor-Tests waren erfolgreich. Im lokalen Kafka-Stack lief
 das Paket unter Java 17. Ein erzwungener DLQ-Versandfehler beendete
 den Prozess mit Status 1, und der Neustart verarbeitete den offenen
 Batch erneut.
+
+## Spring Kafka Batch Listener
+
+- [x] Polling, Rebalancing und Offset-Commit an den Spring Kafka
+  Listener-Container übergeben. Die fachliche Klassifizierung erhält
+  pro Aufruf eine Buchung und den lokalen Regelstand. CLS-02, CLS-04, CLS-07.
+- [x] Mit einem eingebetteten Broker prüfen, dass ein Batch vor Abschluss
+  des DLQ-Versands offen bleibt und bei einem Fehler im Folgebatch der
+  zuvor bestätigte Offset bestehen bleibt. CLS-03, CLS-04.
+- [x] Das Classification-JAR mit `mvn -o -pl services/classification-service
+  -am clean package` bauen und mit `mvn -o test` den Reactor prüfen.
+  69 Classification- und 26 Ingestion-Tests liefen erfolgreich.
+- [x] Das JAR unter Java 17 im lokalen Kafka- und Schema-Registry-Stack
+  prüfen. Synthetische DKB- und Volksbank-Importe, DLQ, Regelwechsel,
+  Neustart am bestätigten Offset und Offset-Reset nach Ablauf älterer
+  Records waren erfolgreich. Ein abgelehnter DLQ-Versand nach bereits
+  bestätigter Enriched-Ausgabe ließ den Batch unbestätigt und beendete
+  die Anwendung mit Status 1. Nach dem Neustart veröffentlichte sie die
+  Ausgabe erneut, bestätigte die DLQ-Ausgabe und schrieb den Offset fort.
+  CLS-02, CLS-03, CLS-04, CLS-07, CLS-09.
+
+## Readiness und Fehlerbehandlung bei Kafka-Ausfällen
+
+- [x] Mit einem eingebetteten Broker prüfen, dass ein Batch bei
+  ausstehender Producer-Bestätigung offen bleibt. Einen wiederholbaren
+  Versandfehler auslösen und beim zweiten Versuch Readiness, DLQ,
+  Mehrfachausgabe und Offset-Fortschreibung prüfen. CLS-04, CLS-10.
+- [x] In einer separaten JVM das Warten auf die Producer-Bestätigung
+  unterbrechen. Prozessstatus 1 und ausbleibenden Offset-Commit trotz
+  fehlgeschlagener Consumer-Abmeldung prüfen. CLS-04.
+- [x] `mvn -o -pl services/classification-service -am clean package` und
+  `mvn -o test` ausführen. Die 70 Classification- und 26 Ingestion-Tests
+  waren erfolgreich.
+- [x] Das JAR unter Java 17 ohne Kafka starten. Readiness lieferte HTTP
+  503 und Liveness HTTP 200. Sobald der Broker und das Eingangs-Topic
+  erreichbar waren, lieferte derselbe Prozess Readiness HTTP 200.
+  Anschließend wurde ein DLQ-Versand durch zu wenige Replikate blockiert
+  und der Broker während der Batch-Wiederholung gestoppt. Vor der
+  Erholung blieb der Batch unbestätigt. Nach dem Wiederanlauf des Brokers
+  und Freigabe des DLQ-Versands bestätigte derselbe
+  Classification-Prozess Offset 2 und meldete wieder Readiness HTTP 200.
+  CLS-03, CLS-04, CLS-10.
+- [x] Die End-to-End-Fälle mit synthetischen DKB- und Volksbank-Importen,
+  Regelwechsel, Offset-Reset und dauerhaft abgelehntem DLQ-Versand
+  erneut ausführen. Beim dauerhaften Fehler endete das JAR mit Status 1,
+  der Batch blieb offen und wurde nach dem Neustart erneut verarbeitet.
+  CLS-03, CLS-04, CLS-07, CLS-09.

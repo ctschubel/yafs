@@ -12,9 +12,15 @@ import io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientExcept
 import java.io.IOException;
 import java.util.Map;
 
+/** Cached schema registry client that verifies schema types before attempting Avro parsing. */
 public final class RawSchemaRegistry extends CachedSchemaRegistryClient {
     private final RestService rest;
 
+    /**
+     * Creates a cached registry client with bounded connection and read timeouts.
+     *
+     * @param rest REST client that retrieves schema metadata
+     */
     public RawSchemaRegistry(RestService rest) {
         super(rest, 1000, Map.of(
                 SchemaRegistryClientConfig.HTTP_CONNECT_TIMEOUT_MS, 2000,
@@ -22,6 +28,15 @@ public final class RawSchemaRegistry extends CachedSchemaRegistryClient {
         this.rest = rest;
     }
 
+    /**
+     * Resolves an Avro schema and rejects registry IDs that refer to other schema formats.
+     *
+     * @param id registry schema ID
+     * @param subject optional schema subject used for the lookup
+     * @return the parsed Avro schema
+     * @throws IOException if the returned schema cannot be parsed
+     * @throws RestClientException if the registry rejects the lookup
+     */
     @Override
     protected ParsedSchema getSchemaByIdFromRegistry(int id, String subject) throws IOException, RestClientException {
         // Check the Registry metadata before asking the Avro-only client to parse the schema.

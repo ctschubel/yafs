@@ -147,19 +147,17 @@ prüfen.
 ## Kafka und Verträge
 
 - Die Spring-Boot-Anwendung verdrahtet in `config.KafkaConfiguration` den
-  Kafka-Adapter mit den Schnittstellen für Consumer, Producer und
-  Avro-Codec aus `repository` sowie dem `domain.TransactionClassifier`.
-  Die Adapter in `repository.impl` kapseln Kafka-Clients, Topics,
-  Timeouts und Bestätigungen. Der Klassifizierer arbeitet pro Buchung
-  mit dem zunächst gelesenen Regelstand. Mit Avro und
+  Spring Kafka Batch Listener mit Producer, Avro-Codec und
+  `domain.TransactionClassifier`. Der Kafka-Adapter in `repository.impl`
+  kennt Topics, Kafka-Records und Versandbestätigungen. Der Klassifizierer
+  verarbeitet Buchungen mit dem bei Verarbeitungsbeginn gelesenen Regelstand.
+  Mit Avro und
   Schema Registry vom bestehenden Topic `raw-transactions` lesen und
   auf das vorgesehene Topic `enriched-transactions` schreiben. Den
   bestehenden Schlüsselvertrag einhalten. Consumer, Producer und
   HTTP-Vertrag auf dem normalen Startpfad des paketierten Dienstes prüfen.
-- Spring verwaltet den Consumer über `config.KafkaConsumerLifecycle`
-  als `SmartLifecycle`-Bean. Der Bean erhält den Handler per Injection,
-  startet dessen Polling auf einem eigenen Thread und wartet beim
-  Shutdown begrenzt auf das Schließen der Kafka-Clients.
+- Spring verwaltet Subscription, Polling, Rebalancing und Shutdown
+  über den Container des `@KafkaListener`.
 - Das Enriched-Schema um `classificationConfigVersion` und
   `classificationRuleId` ergänzen. Beide sind aus Legacy-Events als
   `null` lesbar, indem sie im Avro-Schema einen Nullable-Typ mit
@@ -172,12 +170,11 @@ prüfen.
 - `isRecurring` für neue MVP-Ausgaben dokumentiert auf `false` setzen.
   Vor einer späteren Wiederkehrerkennung einen expliziten Status für
   „unbekannt“, „wiederkehrend“ und „nicht wiederkehrend“ vereinbaren.
-- Automatische Offset-Bestätigung deaktivieren. Der Consumer übergibt
-  den gelesenen Batch an eine Verarbeitungsfunktion. Nach deren
-  erfolgreicher Rückkehr berechnet er den nächsten Offset je Partition
-  und bestätigt den Batch. Die Verarbeitungsfunktion kehrt erst zurück,
-  wenn alle Records bestätigt als Enriched- oder DLQ-Record veröffentlicht
-  sind. Bei einem dauerhaften
+- Kafka Auto-Commit und Commits bei Partitionszuweisung deaktivieren.
+  Der Listener bestätigt bei `AckMode.MANUAL_IMMEDIATE` den gesamten
+  Batch genau einmal am Ende, nachdem Kafka alle Enriched- und DLQ-Ausgaben
+  bestätigt hat. So läuft ein synchroner Commit-Fehler über denselben
+  Batch-Fehlerpfad wie ein Versandfehler. Bei einem dauerhaften
   Verarbeitungs- oder Versandfehler den Dienst mit Fehlerstatus beenden
   und für diesen Batch keinen Commit anstoßen.
   Eine feste Consumer-Gruppen-ID verwenden, damit Neustarts die
@@ -194,13 +191,20 @@ prüfen.
   [Classification-DLQ](../../../contracts/events/classification-dead-letter.md)
   senden. Der Kafka-Adapter muss auch Deserialisierungsfehler erfassen
   können und verfügbare Ursprungsdaten für die DLQ erhalten.
-- Vorübergehende Fehler bei Schema Registry, Kafka-Metadaten und Commit
+- Vorübergehende Fehler bei Schema Registry und Producer-Metadaten
   bis zu dreimal versuchen, mit Wartezeiten von 250 ms und 500 ms.
-  Der Kafka-Producer führt bis zu zwei Wiederholungen innerhalb eines
-  Versand-Timeouts von acht Sekunden aus. Ein leerlaufender Consumer
-  prüft im Abstand von zehn Sekunden die Metadaten des Eingangs-Topics.
-  Nach einem endgültigen Fehler endet der Prozess mit Status 1.
+  Der Kafka-Client verwaltet Wiederverbindungen des Consumers. Der Spring
+  Kafka Error Handler wiederholt bei vorübergehenden Kafka-Fehlern den
+  gesamten Batch mit Backoff. Der Kafka-Producer führt bis zu zwei
+  Wiederholungen innerhalb eines Versand-Timeouts von acht Sekunden aus.
+  Ein fataler Verarbeitungsfehler löst den Prozessabbruch direkt im
+  Error Handler aus. Die Anwendung wartet begrenzt auf den Stopp des
+  Consumers und endet mit Status 1.
   Den lokalen Dienst mit derselben Consumer-Gruppe erneut starten.
+- Ein Kafka-Health-Indicator prüft das Eingangs-Topic mit kurzem Timeout
+  im Hintergrund. Actuator verwendet den letzten Status zusammen mit dem
+  Zustand der Batch-Verarbeitung für Readiness. Liveness prüft den
+  Anwendungszustand unabhängig vom Broker.
 
 ## Vertrags- und Designabgleich vor der Umsetzung
 

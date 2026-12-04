@@ -75,7 +75,7 @@ sind offen, sofern nicht ausdrücklich anders angegeben.
   ohne explizite Freigabe als unvertrauenswürdig.
 - **Konsequenz:** Die beim Dienst verwendeten Contract-Klassen einzeln
   in der Avro-Konfiguration freigeben.
-- **Nachweis:** [Serialisierungs- und Batch-Tests](../services/classification-service/src/test/java/com/yafs/classification/repository/impl/ClassificationBatchTest.java).
+- **Nachweis:** [Serialisierungs- und Batch-Tests](../services/classification-service/src/test/java/com/yafs/classification/repository/impl/ClassificationBatchListenerTest.java).
 
 ## LL-07: Beim Stoppen auf das Schließen des Kafka-Consumers warten
 
@@ -84,10 +84,14 @@ sind offen, sofern nicht ausdrücklich anders angegeben.
   auf das Timeout des vorherigen Members, bevor der neue Dienst weiterlas.
 - **Ursache:** Der JVM-Shutdown konnte beendet sein, bevor die
   Kafka-Verarbeitung ihre Clients geschlossen hatte.
-- **Konsequenz:** Beim Schließen des Kontexts setzt der Spring-Lifecycle-Bean
-  ein Stoppsignal und wartet begrenzt auf das Schließen der Kafka-Clients.
+- **Konsequenz:** Spring Kafka verwaltet den Consumer-Lifecycle. Beim
+  Schließen des Kontexts wartet der Listener-Container begrenzt auf das
+  Ende der Verarbeitung und das Schließen des Consumers. Beim Warten
+  auf einen Producer-Ack kann ein Interrupt auch das Abmelden des
+  Consumers abbrechen. Der Error Handler löst einen fatalen Shutdown
+  daher direkt und mit einer Frist aus.
 - **Nachweis:** Wiederanlauf im [Broker-Test](specs/002-rule-based-classification/tasks.md)
-  und [Consumer-Lifecycle](../services/classification-service/src/main/java/com/yafs/classification/config/KafkaConsumerLifecycle.java).
+  und [Prozess-Test mit unterbrochenem Versand](../services/classification-service/src/test/java/com/yafs/classification/config/KafkaFatalShutdownTest.java).
 
 Neue Einträge enthalten Kontext, Beobachtung, nachgewiesene Ursache,
 konkrete Gegenmaßnahme und einen Nachweis. Nach einer Korrektur Test/Änderung

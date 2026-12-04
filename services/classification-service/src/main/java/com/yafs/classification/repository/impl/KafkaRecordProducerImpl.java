@@ -1,45 +1,58 @@
 package com.yafs.classification.repository.impl;
 
+import com.yafs.classification.model.KafkaProcessingFailure;
 import com.yafs.classification.repository.KafkaRecordProducer;
 import java.time.Duration;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import org.apache.kafka.clients.producer.Producer;
-import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.errors.InterruptException;
 import org.apache.kafka.common.errors.RetriableException;
+import org.springframework.kafka.core.KafkaTemplate;
 
+/** Adapts Spring Kafka's asynchronous sender to the listener's acknowledged publish operation. */
 public final class KafkaRecordProducerImpl implements KafkaRecordProducer {
-    private static final Duration CLOSE_TIMEOUT = Duration.ofSeconds(5);
-
-    private final Producer<byte[], byte[]> producer;
+    private final KafkaTemplate<byte[], byte[]> producer;
     private final Duration acknowledgementTimeout;
 
-    public KafkaRecordProducerImpl(Producer<byte[], byte[]> producer, Duration acknowledgementTimeout) {
+    /**
+     * Creates an acknowledged Kafka publisher.
+     *
+     * @param producer Kafka template configured for byte arrays
+     * @param acknowledgementTimeout maximum wait for the broker acknowledgment after submission
+     */
+    public KafkaRecordProducerImpl(KafkaTemplate<byte[], byte[]> producer, Duration acknowledgementTimeout) {
         this.producer = producer;
         this.acknowledgementTimeout = acknowledgementTimeout;
     }
 
+    /** {@inheritDoc} */
     @Override
     public void publish(String topic, byte[] key, byte[] value) {
-        // Retry metadata lookup before submitting the record. An uncertain delivery must not be submitted again here.
-        Retry.run(() -> producer.partitionsFor(topic), RetriableException.class::isInstance);
-        var confirmed = producer.send(new ProducerRecord<>(topic, key, value));
         try {
+            // Retry metadata lookup before submitting the record. The listener retries whole batches.
+            Retry.run(() -> producer.partitionsFor(topic), RetriableException.class::isInstance);
+            var confirmed = producer.send(topic, key, value);
             confirmed.get(acknowledgementTimeout.toMillis(), TimeUnit.MILLISECONDS);
         } catch (ExecutionException failure) {
-            throw new IllegalStateException(failure.getCause());
+            throw sendFailure(topic, failure.getCause());
         } catch (TimeoutException failure) {
-            throw new IllegalStateException(failure);
+            throw new KafkaProcessingFailure.Retryable("Awaiting Kafka confirmation from " + topic, failure);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new InterruptException(interrupted);
+        } catch (RuntimeException failure) {
+            throw sendFailure(topic, failure);
         }
     }
 
-    @Override
-    public void close() {
-        producer.close(CLOSE_TIMEOUT);
+    /** Recognizes retryable Kafka errors through producer exception wrappers. */
+    private static RuntimeException sendFailure(String topic, Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof RetriableException) {
+                return new KafkaProcessingFailure.Retryable("Publishing to " + topic, failure);
+            }
+        }
+        return new IllegalStateException(failure);
     }
 }

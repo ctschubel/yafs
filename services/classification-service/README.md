@@ -48,12 +48,20 @@ Startdatei gesichert werden.
 
 ## Fehler und Wiederanlauf
 
-Vorübergehende Registry-, Kafka-Metadaten- und Commit-Fehler werden
-begrenzt wiederholt. Ein endgültiger Verarbeitungs- oder Versandfehler
-beendet den Prozess mit Status 1. Beim lokalen Wiederanlauf den Dienst
-mit derselben Consumer-Gruppe erneut starten. Für den fehlgeschlagenen
-Batch stößt der Dienst keinen Commit an. Bereits veröffentlichte
-Ausgaben können erneut entstehen.
+Spring Kafka bestätigt die Offsets eines Batches, sobald dessen
+Enriched- und DLQ-Ausgaben von Kafka bestätigt sind. Bei einem
+vorübergehenden Kafka-Ausfall versucht der Dienst die Verbindung erneut.
+Einen davon betroffenen Batch verarbeitet Spring Kafka nach einem
+Backoff erneut. Ein fataler Verarbeitungs- oder Versandfehler beendet
+den Prozess mit Status 1 nach einem begrenzten Shutdown.
+Beim lokalen Wiederanlauf den Dienst mit derselben Consumer-Gruppe
+erneut starten. Dabei können bereits veröffentlichte Ausgaben erneut
+entstehen.
+
+`/actuator/health/readiness` liefert HTTP 503 bei einem unerreichbaren
+Eingangs-Topic oder während eines Batch-Retrys. Die Topic-Prüfung läuft
+im Hintergrund mit zwei Sekunden Timeout und fünf Sekunden Abstand.
+`/actuator/health/liveness` bleibt während eines Kafka-Ausfalls verfügbar.
 
 Die lokale DLQ erbt die siebentägige Broker-Aufbewahrung aus Compose.
 Für eine bereitgestellte Umgebung verwaltet der Kafka-Betrieb das Topic

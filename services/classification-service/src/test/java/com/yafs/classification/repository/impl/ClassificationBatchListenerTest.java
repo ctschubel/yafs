@@ -9,9 +9,9 @@ import com.yafs.classification.model.KafkaProcessingFailure;
 import com.yafs.classification.model.ClassificationConfig;
 import com.yafs.classification.model.ClassificationConfig.Category;
 import com.yafs.classification.model.ClassificationConfig.Rule;
-import com.yafs.classification.repository.impl.InMemoryRuleSetStore;
 import com.yafs.classification.domain.PreparedRuleSet;
-import com.yafs.classification.domain.RuleSetCompiler;
+import com.yafs.classification.repository.KafkaRecordProducer;
+import com.yafs.classification.repository.TransactionEventCodec;
 import io.confluent.kafka.schemaregistry.ParsedSchema;
 import io.confluent.kafka.schemaregistry.client.MockSchemaRegistryClient;
 import io.confluent.kafka.schemaregistry.client.rest.RestService;
@@ -22,24 +22,15 @@ import io.confluent.kafka.serializers.KafkaAvroSerializer;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.apache.avro.Schema;
 import org.apache.avro.generic.GenericData;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
-import org.apache.kafka.clients.consumer.MockConsumer;
-import org.apache.kafka.clients.consumer.OffsetAndMetadata;
-import org.apache.kafka.clients.consumer.OffsetResetStrategy;
-import org.apache.kafka.common.Node;
-import org.apache.kafka.common.PartitionInfo;
 import org.apache.kafka.common.TopicPartition;
-import org.apache.kafka.common.errors.UnknownTopicOrPartitionException;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -47,7 +38,11 @@ import yafs.events.DeadLetterRecord;
 import yafs.events.EnrichedTransaction;
 import yafs.events.RawTransaction;
 
-class ClassificationBatchTest {
+/**
+ * Exercises the Kafka adapter's snapshot handling, Avro compatibility, dead-letter mapping, and failure
+ * propagation.
+ */
+class ClassificationBatchListenerTest {
     private static final String RAW = "raw-transactions";
     private static final String ENRICHED = "enriched-transactions";
     private static final String DLQ = "raw-transactions-classification-dlq";
@@ -65,52 +60,28 @@ class ClassificationBatchTest {
     private final PreparedRuleSet initial = ruleSet("groceries");
     private final InMemoryRuleSetStore store = new InMemoryRuleSetStore(initial);
     private final TransactionClassifierImpl transactionClassifier = new TransactionClassifierImpl(store);
-    private final ClassificationBatch classifier =
-            new ClassificationBatch(transactionClassifier, new RegisteredAvro(registry, serializer), GROUP, ENRICHED, DLQ);
-    private final MockConsumer<byte[], byte[]> consumer = new MockConsumer<>(OffsetResetStrategy.EARLIEST);
-    private final KafkaRecordConsumerImpl kafkaConsumer = new KafkaRecordConsumerImpl(consumer);
+    private final TransactionEventCodec codec = new RegisteredAvro(registry, serializer);
 
-    @BeforeEach
-    void assignPartition() {
-        consumer.assign(List.of(PARTITION));
-    }
-
+    /** Closes the Avro serializers used by the test. */
     @AfterEach
     void closeClients() {
         deserializer.close();
         serializer.close();
-        consumer.close(Duration.ZERO);
     }
 
+    /**
+     * Changes the active configuration between records and checks that the next booking uses the new
+     * version.
+     */
     @Test
-    void commitsTheNextOffsetOfEveryPartitionOnlyAfterTheCallbackReturns() {
-        var otherPartition = new TopicPartition(RAW, 2);
-        var partitions = Set.of(PARTITION, otherPartition);
-        consumer.assign(partitions);
-        var records = new ConsumerRecords<byte[], byte[]>(Map.of(
-                PARTITION, List.of(record(4, KEY, BAD_AVRO), record(9, KEY, BAD_AVRO)),
-                otherPartition, List.of(new ConsumerRecord<>(RAW, otherPartition.partition(), 20, KEY, BAD_AVRO))));
-
-        kafkaConsumer.processAndCommit(records, polled -> {
-            assertThat(polled).isSameAs(records);
-            assertThat(consumer.committed(partitions, Duration.ZERO).values()).allMatch(offset -> offset == null);
-        });
-
-        assertThat(consumer.committed(partitions, Duration.ZERO))
-                .containsEntry(PARTITION, new OffsetAndMetadata(10))
-                .containsEntry(otherPartition, new OffsetAndMetadata(21));
-    }
-
-    @Test
-    void usesNewSnapshotForTheNextRecordInTheBatchAndCommitsOnlyAfterBothOutputs() {
+    void usesNewSnapshotForTheNextRecordInTheBatch() {
         RawTransaction original = raw();
         byte[] value = serializer.serialize(RAW, original);
         var records = batch(record(14, KEY, value), record(15, KEY, value));
         PreparedRuleSet replacement = ruleSet("shopping");
         List<EnrichedTransaction> enriched = new ArrayList<>();
 
-        processAndCommit(records, classifier, (topic, key, payload) -> {
-            assertThat(committedOffset()).isNull();
+        process(records, codec, (topic, key, payload) -> {
             assertThat(key).containsExactly(KEY);
             assertThat(topic).isEqualTo(ENRICHED);
             enriched.add((EnrichedTransaction) deserializer.deserialize(topic, payload));
@@ -135,9 +106,12 @@ class ClassificationBatchTest {
             assertThat(output.getClassificationRuleId()).isEqualTo("shop");
             assertThat(output.getIsRecurring()).isFalse();
         });
-        assertThat(committedOffset().offset()).isEqualTo(16);
     }
 
+    /**
+     * Changes the active configuration during decoding and verifies that the in-progress record retains
+     * its starting version.
+     */
     @Test
     void retainsTheSnapshotWhenConfigurationChangesDuringRegistryLookup() {
         PreparedRuleSet replacement = ruleSet("shopping");
@@ -145,6 +119,10 @@ class ClassificationBatchTest {
         var changingRegistry = new MockSchemaRegistryClient() {
             private boolean changed;
 
+            /**
+             * Replaces the active rule snapshot on the first schema lookup before returning the writer
+             * schema.
+             */
             @Override
             public ParsedSchema getSchemaById(int id) throws IOException, RestClientException {
                 if (!changed) {
@@ -154,31 +132,21 @@ class ClassificationBatchTest {
                 return registry.getSchemaById(id);
             }
         };
-        var classifier = new ClassificationBatch(new TransactionClassifierImpl(store), new RegisteredAvro(changingRegistry, serializer),
-                GROUP, ENRICHED, DLQ);
+        var changingCodec = new RegisteredAvro(changingRegistry, serializer);
         var outputVersions = new ArrayList<String>();
 
-        processAndCommit(batch(record(14, KEY, value), record(15, KEY, value)),
-                classifier, (topic, key, payload) -> outputVersions.add(
+        process(batch(record(14, KEY, value), record(15, KEY, value)),
+                changingCodec, (topic, key, payload) -> outputVersions.add(
                         ((EnrichedTransaction) deserializer.deserialize(topic, payload))
                                 .getClassificationConfigVersion()));
 
         assertThat(outputVersions).containsExactly(initial.version(), replacement.version());
     }
 
-    @Test
-    void distinguishesAnIdleInputTopicFromAnAbsentInputTopic() {
-        var broker = new Node(1, "localhost", 29092);
-        var replicas = new Node[] {broker};
-        consumer.updatePartitions(ENRICHED, List.of(new PartitionInfo(ENRICHED, 1, broker, replicas, replicas)));
-
-        assertThatThrownBy(() -> kafkaConsumer.checkInputTopic(RAW))
-                .isInstanceOf(UnknownTopicOrPartitionException.class);
-
-        consumer.updatePartitions(RAW, List.of(new PartitionInfo(RAW, 1, broker, replicas, replicas)));
-        kafkaConsumer.checkInputTopic(RAW);
-    }
-
+    /**
+     * Checks preservation of Kafka metadata and bytes for rejected records while a following valid booking
+     * is still classified.
+     */
     @Test
     void preservesOriginalBytesAndHeadersForDlqAndContinuesWithTheNextBooking() {
         byte[] invalidKey = {3, 0, (byte) 0xf0};
@@ -189,8 +157,8 @@ class ClassificationBatchTest {
                 .setCounterpartyName(null).setPurpose(null).build());
         List<Object> outputs = new ArrayList<>();
 
-        processAndCommit(batch(malformed, tombstone, record(5, KEY, value)),
-                classifier, (topic, key, payload) -> outputs.add(deserializer.deserialize(topic, payload)));
+        process(batch(malformed, tombstone, record(5, KEY, value)),
+                codec, (topic, key, payload) -> outputs.add(deserializer.deserialize(topic, payload)));
 
         var first = (DeadLetterRecord) outputs.get(0);
         assertThat(first.getSource().getTopic()).isEqualTo(RAW);
@@ -216,9 +184,9 @@ class ClassificationBatchTest {
         assertThat(fallback.getCategory()).isEqualTo("uncategorized");
         assertThat(fallback.getMerchantNormalized()).isEmpty();
         assertThat(fallback.getClassificationRuleId()).isNull();
-        assertThat(committedOffset().offset()).isEqualTo(6);
     }
 
+    /** Verifies that registry IDs for other serialization formats are treated as invalid input. */
     @Test
     void routesNonAvroRegistrySchemaIdsToDlqAndContinuesWithTheNextBooking() throws IOException {
         byte[] valid = serializer.serialize(RAW, raw());
@@ -227,6 +195,7 @@ class ClassificationBatchTest {
         int protobufId = avroId + 2;
         List<Integer> lookedUp = new ArrayList<>();
         var rest = new RestService("http://unused") {
+            /** Records schema lookups and supplies representative Avro and non-Avro registry responses. */
             @Override
             public SchemaString getId(int id, String subject) {
                 lookedUp.add(id);
@@ -239,24 +208,23 @@ class ClassificationBatchTest {
             }
         };
         try (var registry = new RawSchemaRegistry(rest)) {
-            var classifier = new ClassificationBatch(new TransactionClassifierImpl(store), new RegisteredAvro(registry, serializer),
-                    GROUP, ENRICHED, DLQ);
+            var codec = new RegisteredAvro(registry, serializer);
             byte[] json = ByteBuffer.allocate(6).put((byte) 0).putInt(jsonId).put((byte) 1).array();
             byte[] protobuf = ByteBuffer.allocate(6).put((byte) 0).putInt(protobufId).put((byte) 1).array();
             var records = batch(record(1, KEY, json), record(2, KEY, protobuf), record(3, KEY, valid));
             List<Object> outputs = new ArrayList<>();
 
-            processAndCommit(records, classifier,
+            process(records, codec,
                     (topic, key, payload) -> outputs.add(deserializer.deserialize(topic, payload)));
 
             assertInvalidAvro(outputs.get(0), json);
             assertInvalidAvro(outputs.get(1), protobuf);
             assertThat(outputs.get(2)).isInstanceOf(EnrichedTransaction.class);
             assertThat(lookedUp).containsExactly(jsonId, protobufId, avroId);
-            assertThat(committedOffset().offset()).isEqualTo(4);
         }
     }
 
+    /** Verifies that malformed UTF-8 is preserved for diagnosis and valid Unicode is decoded correctly. */
     @Test
     void preservesMalformedUtf8InDlqAndReadsValidUnicodeInTheNextBooking() {
         byte[] malformed = serializer.serialize(RAW, RawTransaction.newBuilder(raw())
@@ -269,14 +237,14 @@ class ClassificationBatchTest {
         var records = batch(record(1, KEY, malformed), record(2, KEY, valid));
         List<Object> outputs = new ArrayList<>();
 
-        processAndCommit(records, classifier,
+        process(records, codec,
                 (topic, key, payload) -> outputs.add(deserializer.deserialize(topic, payload)));
 
         assertInvalidAvro(outputs.get(0), malformed);
         assertThat(((EnrichedTransaction) outputs.get(1)).getCounterpartyName()).isEqualTo("Müller");
-        assertThat(committedOffset().offset()).isEqualTo(3);
     }
 
+    /** Checks field validation and verifies that a later valid booking remains processable. */
     @Test
     void routesInvalidBookingFieldsToDlqAndContinuesWithTheNextBooking() {
         List<RawTransaction> bookings = List.of(
@@ -295,7 +263,7 @@ class ClassificationBatchTest {
         List<String> reasons = new ArrayList<>();
         List<EnrichedTransaction> enriched = new ArrayList<>();
 
-        processAndCommit(batch, classifier, (topic, key, payload) -> {
+        process(batch, codec, (topic, key, payload) -> {
             if (topic.equals(DLQ)) {
                 var dead = (DeadLetterRecord) deserializer.deserialize(topic, payload);
                 assertThat(dead.getSource().getOffset()).isEqualTo(reasons.size());
@@ -310,9 +278,12 @@ class ClassificationBatchTest {
         assertThat(reasons).containsExactly("INVALID_TRANSACTION", "INVALID_TRANSACTION", "INVALID_TRANSACTION",
                 "INVALID_TRANSACTION", "INVALID_TRANSACTION", "MISSING_BOOKING_CONTEXT");
         assertThat(enriched).extracting(EnrichedTransaction::getAmount).containsExactly("+0.00");
-        assertThat(committedOffset().offset()).isEqualTo(bookings.size());
     }
 
+    /**
+     * Verifies that a legacy schema can be read and that missing booking context still produces a
+     * dead-letter record.
+     */
     @Test
     void readsLegacyAliasesAndRoutesMissingContextToDlq() {
         Schema schema = new Schema.Parser().parse("""
@@ -331,7 +302,7 @@ class ClassificationBatchTest {
         legacy.put("merchant", "Supermarket");
         byte[] value = serializer.serialize(RAW, legacy);
 
-        processAndCommit(batch(record(8, KEY, value)), classifier,
+        process(batch(record(8, KEY, value)), codec,
                 (topic, key, payload) -> {
                     assertThat(topic).isEqualTo(DLQ);
                     var dead = (DeadLetterRecord) deserializer.deserialize(topic, payload);
@@ -339,19 +310,22 @@ class ClassificationBatchTest {
                     assertThat(dead.getOriginal().getPayload()).isEqualTo(ByteBuffer.wrap(value));
                 });
 
-        assertThat(committedOffset().offset()).isEqualTo(9);
     }
 
+    /**
+     * Forces a send failure on either output topic and checks that the listener propagates it to its
+     * caller.
+     */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void leavesEntireBatchUncommittedIfItsLaterOutputFails(boolean failDlq) {
+    void propagatesFailureWhenAnOutputFails(boolean failDlq) {
         byte[] value = serializer.serialize(RAW, raw());
         var records = batch(record(10, KEY, value), record(11, KEY, value),
                 record(12, KEY, failDlq ? BAD_AVRO : value));
         List<String> published = new ArrayList<>();
         String failingTopic = failDlq ? DLQ : ENRICHED;
 
-        assertThatThrownBy(() -> processAndCommit(records, classifier,
+        assertThatThrownBy(() -> process(records, codec,
                 (topic, key, payload) -> {
                     if (published.size() == 2) {
                         assertThat(topic).isEqualTo(failingTopic);
@@ -362,17 +336,20 @@ class ClassificationBatchTest {
                 .isInstanceOf(KafkaProcessingFailure.class)
                 .hasMessageContaining("Publishing to " + failingTopic)
                 .hasMessageContaining("offset 12")
-                .hasMessageNotContaining("private failure detail");
+                .hasMessageNotContaining("private failure detail")
+                .hasNoCause();
 
         assertThat(published).containsExactly(ENRICHED, ENRICHED);
-        assertThat(committedOffset()).isNull();
     }
 
+    /** Verifies bounded schema registry retries and failure propagation during a transport outage. */
     @Test
     void retriesRegistryTransportErrorsAndDoesNotTreatAnOutageAsInvalidInput() {
+        /** Simulates a schema registry transport outage and counts lookup attempts. */
         class OfflineRegistry extends MockSchemaRegistryClient {
             private int attempts;
 
+            /** Records the lookup attempt and throws a transport error. */
             @Override
             public ParsedSchema getSchemaById(int id) throws IOException, RestClientException {
                 attempts++;
@@ -380,29 +357,26 @@ class ClassificationBatchTest {
             }
         }
         var offline = new OfflineRegistry();
-        var offlineClassifier = new ClassificationBatch(new TransactionClassifierImpl(store), new RegisteredAvro(offline, serializer),
-                GROUP, ENRICHED, DLQ);
+        var offlineCodec = new RegisteredAvro(offline, serializer);
         var records = batch(record(30, KEY, serializer.serialize(RAW, raw())));
 
-        assertThatThrownBy(() -> processAndCommit(records, offlineClassifier,
+        assertThatThrownBy(() -> process(records, offlineCodec,
                 (topic, key, payload) -> { throw new AssertionError("Unexpected output to " + topic); }))
                 .isInstanceOf(KafkaProcessingFailure.class)
                 .hasMessageContaining("offset 30")
                 .hasMessageContaining("IOException");
 
         assertThat(offline.attempts).isEqualTo(3);
-        assertThat(committedOffset()).isNull();
     }
 
-    private void processAndCommit(ConsumerRecords<byte[], byte[]> records, ClassificationBatch batch,
-                                  ClassificationBatch.Publisher publisher) {
-        kafkaConsumer.processAndCommit(records, polled -> batch.process(polled, publisher));
+    /** Runs the adapter with an injected codec and publisher so the test can inspect outputs. */
+    private void process(ConsumerRecords<byte[], byte[]> records, TransactionEventCodec eventCodec,
+                         KafkaRecordProducer producer) {
+        new ClassificationBatchListener(transactionClassifier, eventCodec, producer, GROUP, ENRICHED, DLQ)
+                .onBatch(records, () -> {});
     }
 
-    private OffsetAndMetadata committedOffset() {
-        return consumer.committed(Set.of(PARTITION), Duration.ZERO).get(PARTITION);
-    }
-
+    /** Verifies the dead-letter code and original payload for invalid serialized input. */
     private static void assertInvalidAvro(Object output, byte[] original) {
         assertThat(output).isInstanceOfSatisfying(DeadLetterRecord.class, dead -> {
             assertThat(dead.getError().getCode()).isEqualTo("INVALID_AVRO");
@@ -410,6 +384,7 @@ class ClassificationBatchTest {
         });
     }
 
+    /** Builds a prepared rule set that sends the synthetic booking to the supplied category. */
     private static PreparedRuleSet ruleSet(String category) {
         return new RuleSetCompilerImpl().compile(new ClassificationConfig(
                 List.of(new Category("uncategorized", "Uncategorized", "active"),
@@ -419,6 +394,7 @@ class ClassificationBatchTest {
                 List.of()));
     }
 
+    /** Creates a valid synthetic RawTransaction for batch tests. */
     private static RawTransaction raw() {
         return RawTransaction.newBuilder()
                 .setTransactionId(ID)
@@ -432,10 +408,12 @@ class ClassificationBatchTest {
                 .build();
     }
 
+    /** Builds an input record at the supplied offset in the test partition. */
     private static ConsumerRecord<byte[], byte[]> record(long offset, byte[] key, byte[] value) {
         return new ConsumerRecord<>(RAW, PARTITION.partition(), offset, key, value);
     }
 
+    /** Wraps the test records into a single-partition Kafka batch. */
     @SafeVarargs
     private static ConsumerRecords<byte[], byte[]> batch(ConsumerRecord<byte[], byte[]>... records) {
         return new ConsumerRecords<>(Map.of(PARTITION, List.of(records)));

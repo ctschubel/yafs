@@ -38,6 +38,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+/**
+ * Exercises the administration API, including resource lifecycle, version preconditions, and concurrent
+ * edits.
+ */
 class ClassificationAdminControllerTest {
     private static final String CATEGORY = """
             {"id":"transport","displayName":"Mobilität"}
@@ -50,6 +54,7 @@ class ClassificationAdminControllerTest {
     private InMemoryRuleSetStore store;
     private MockMvc mvc;
 
+    /** Starts each scenario with only the required fallback category. */
     @BeforeEach
     void startWithFallbackCategory() {
         ClassificationConfig initial = new ClassificationConfig(
@@ -58,6 +63,7 @@ class ClassificationAdminControllerTest {
         mvc = mvc(store);
     }
 
+    /** Verifies that retired categories stay readable and their IDs remain reserved. */
     @Test
     void categoriesRemainReadableAndTheirIdsRemainReservedAfterRetirement() throws Exception {
         String initial = version();
@@ -99,6 +105,7 @@ class ClassificationAdminControllerTest {
         assertThat(version()).isEqualTo(retired);
     }
 
+    /** Exercises the rule lifecycle and checks that two rules cannot share a priority. */
     @Test
     void rulesSupportCrudAndRejectDuplicatePriorities() throws Exception {
         String category = etag(send(post(PATH + "/categories"), version(), CATEGORY).andExpect(status().isCreated()));
@@ -131,6 +138,7 @@ class ClassificationAdminControllerTest {
                 .andExpect(status().isNotFound());
     }
 
+    /** Exercises alias CRUD and round-trips the exported JSON through the startup compiler. */
     @Test
     void aliasesSupportCrudAndExportCanBeCompiledAsStartConfiguration() throws Exception {
         String initial = version();
@@ -169,6 +177,7 @@ class ClassificationAdminControllerTest {
         mvc.perform(get(PATH + "/aliases/rail")).andExpect(status().isNotFound());
     }
 
+    /** Verifies that malformed requests and failed preconditions preserve the active snapshot. */
     @Test
     void invalidPreconditionsAndRequestsLeaveTheActiveConfigurationAlone() throws Exception {
         String initial = version();
@@ -209,16 +218,22 @@ class ClassificationAdminControllerTest {
         assertThat(version()).isEqualTo(initial);
     }
 
+    /** Coordinates two competing edits and verifies that exactly one candidate becomes active. */
     @Test
     void racingChangesUsingTheSameVersionPublishExactlyOneCandidate() throws Exception {
         String initial = version();
         CyclicBarrier bothPrepared = new CyclicBarrier(2);
         RuleSetStore coordinatedStore = new RuleSetStore() {
+            /** {@inheritDoc} */
             @Override
             public PreparedRuleSet current() {
                 return store.current();
             }
 
+            /**
+             * Coordinates the writes at a barrier before delegating the atomic replacement to the real
+             * store.
+             */
             @Override
             public boolean replace(String expectedVersion, PreparedRuleSet replacement) {
                 await(bothPrepared);
@@ -243,6 +258,7 @@ class ClassificationAdminControllerTest {
         }
     }
 
+    /** Waits for both competing writers to reach the replacement barrier. */
     private static void await(CyclicBarrier barrier) {
         try {
             barrier.await(5, TimeUnit.SECONDS);
@@ -254,21 +270,25 @@ class ClassificationAdminControllerTest {
         }
     }
 
+    /** Builds a standalone MVC fixture backed by the supplied rule store. */
     private MockMvc mvc(RuleSetStore targetStore) {
         return MockMvcBuilders.standaloneSetup(new ClassificationAdminController(targetStore, compiler)).build();
     }
 
+    /** Fetches the current configuration ETag and checks its strong ETag format. */
     private String version() throws Exception {
         String token = etag(mvc.perform(get(PATH + "/config")).andExpect(status().isOk()));
         assertThat(token).matches("\"[0-9a-f]{64}\"");
         return token;
     }
 
+    /** Sends a conditional JSON request through the MVC fixture. */
     private ResultActions send(MockHttpServletRequestBuilder request, String etag, String body) throws Exception {
         return mvc.perform(request.header(HttpHeaders.IF_MATCH, etag)
                 .contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
+    /** Extracts the configuration ETag from an MVC response. */
     private static String etag(ResultActions response) throws Exception {
         return response.andReturn().getResponse().getHeader(HttpHeaders.ETAG);
     }

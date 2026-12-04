@@ -12,6 +12,10 @@ Bei einem endgültigen Verarbeitungs- oder Versandfehler beendet sich die
 Anwendung mit Fehlerstatus. Der Wiederanlauf nutzt die Kafka-Offsets der
 Consumer-Gruppe.
 
+Bei einem vorübergehenden Kafka-Ausfall bleibt der Dienst aktiv und
+wiederholt den betroffenen Batch. Die Readiness meldet die Störung.
+Die Commit-Grenze gilt bei jeder Wiederholung.
+
 Die Alternative, für jeden erfolgreichen Eingangsrecord sofort den Offset
 zu bestätigen, würde bei einem Abbruch weniger Records wiederholen. Die
 gewählte Batch-Grenze nimmt mögliche Mehrfachausgaben in Kauf. Für

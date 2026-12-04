@@ -31,13 +31,17 @@ Die REST-Controller liegen unter `appservices.rest`, die Modellobjekte
 unter `model`. `domain` enthält die Schnittstellen für Regelaufbereitung
 und fachliche Klassifizierung. `domain.impl` enthält die Implementierungen.
 
-`config.KafkaConfiguration` verdrahtet den Kafka-Adapter mit Consumer,
-Producer, Event-Codec und Klassifizierer. Der Adapter kennt die Topics
-und übergibt den gelesenen Batch an die Verarbeitung. Der Consumer
-übernimmt Subscription, Polling und Offset-Commit. Den Commit stößt er
-nach erfolgreicher Rückkehr der Batch-Funktion an. Der Klassifizierer
-verarbeitet eine einzelne Buchung anhand des lokal gelesenen Regelstands.
+`config.KafkaConfiguration` verdrahtet den `ClassificationBatchListener`
+aus `repository.impl` mit Producer, Event-Codec und Klassifizierer.
+Der Listener verarbeitet Kafka-Records und wartet auf die Bestätigung
+jeder Enriched- oder DLQ-Ausgabe und bestätigt anschließend den Batch
+über Spring Kafka. Spring Kafka verwaltet Subscription, Polling und
+Lifecycle. Der Klassifizierer verarbeitet eine einzelne Buchung anhand
+des lokal gelesenen Regelstands.
 
-Spring startet den injizierten Kafka-Handler im `KafkaConsumerLifecycle`
-auf einem eigenen Thread. Beim Schließen des Kontexts fordert der Bean
-das Ende der Verarbeitung an und wartet begrenzt auf die Kafka-Clients.
+`config.KafkaReadinessHealthIndicator` prüft das Eingangs-Topic im
+Hintergrund. Bei einem vorübergehenden Kafka-Ausfall bleibt der Dienst
+aktiv und meldet fehlende Readiness. Ein betroffener Batch wird mit
+Backoff wiederholt. Bei einem fatalen Fehler löst der Error Handler
+direkt den begrenzten Prozessabbruch über
+`config.ClassificationKafkaShutdown` aus.

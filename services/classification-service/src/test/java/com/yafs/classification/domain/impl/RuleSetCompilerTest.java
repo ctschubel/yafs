@@ -27,6 +27,7 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
+/** Checks rule matching, normalization, canonical export, and configuration validation. */
 class RuleSetCompilerTest {
     private static final Category FALLBACK = new Category("uncategorized", "Nicht kategorisiert", "active");
     private static final Category SALARY = new Category("salary", "Lohn und Gehalt", "active");
@@ -34,6 +35,7 @@ class RuleSetCompilerTest {
 
     private final RuleSetCompiler compiler = new RuleSetCompilerImpl();
 
+    /** Runs the documented catalog examples against the bundled configuration. */
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
             ALDI SUED                |                         | -41.60   | groceries     | merchant-aldi-sued           | ALDI SÜD
@@ -59,6 +61,7 @@ class RuleSetCompilerTest {
                 .isEqualTo(new ClassificationResult(categoryId, normalizedName, ruleId));
     }
 
+    /** Verifies that alias and direct names yield the same canonical counterparty. */
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
             ALDI SUED        | aldi süd     | ALDI SÜD
@@ -73,6 +76,7 @@ class RuleSetCompilerTest {
         assertThat(rules.classify(direct, null, BigDecimal.TEN)).isEqualTo(aliased);
     }
 
+    /** Verifies that alias order has no effect on the selected display name. */
     @Test
     void choosesOneCanonicalDisplayForEquivalentTargetsRegardlessOfAliasOrder() {
         var first = new Alias("first", "Merchant A", "Beispiel GmbH");
@@ -85,6 +89,7 @@ class RuleSetCompilerTest {
         }
     }
 
+    /** Checks Unicode normalization and single-step alias resolution. */
     @Test
     void normalizesUnicodeAndResolvesOnlyOneExactAlias() {
         var firstAlias = new Alias("first", "Cafe\u0301\u0085１", "Café 2");
@@ -104,6 +109,7 @@ class RuleSetCompilerTest {
         assertThat(rules.classify("Café 1", "\u00a0\u0085", BigDecimal.ZERO).categoryId()).isEqualTo("uncategorized");
     }
 
+    /** Checks that purpose phrases match complete words in Unicode text. */
     @Test
     void checksUnicodeWordBoundariesOnBothSidesOfPurposePhrase() {
         PreparedRuleSet rules = compiler.compile(config(SALARY_RULE));
@@ -119,6 +125,7 @@ class RuleSetCompilerTest {
                 .isEqualTo(new ClassificationResult("salary", null, "salary-rule"));
     }
 
+    /** Verifies that export bytes are protected from mutation, independent of input order, and reloadable. */
     @Test
     void canonicalExportIsImmutableOrderIndependentAndReloadable() throws Exception {
         PreparedRuleSet initial = starter();
@@ -148,6 +155,7 @@ class RuleSetCompilerTest {
         assertThatExceptionOfType(UnsupportedOperationException.class).isThrownBy(config.rules()::clear);
     }
 
+    /** Verifies that internally conflicting configurations are reported as conflicts. */
     @ParameterizedTest
     @MethodSource("conflictingConfigurations")
     void rejectsConflictingConfigurations(ClassificationConfig config) {
@@ -155,6 +163,7 @@ class RuleSetCompilerTest {
                 .satisfies(error -> assertThat(error.conflict()).isTrue());
     }
 
+    /** Verifies that malformed configurations are rejected as validation errors. */
     @ParameterizedTest
     @MethodSource("invalidConfigurations")
     void rejectsInvalidConfigurations(ClassificationConfig config) {
@@ -162,6 +171,7 @@ class RuleSetCompilerTest {
                 .satisfies(error -> assertThat(error.conflict()).isFalse());
     }
 
+    /** Supplies inputs that violate uniqueness, fallback, or category reference constraints. */
     private static Stream<ClassificationConfig> conflictingConfigurations() {
         return Stream.of(
                 new ClassificationConfig(List.of(FALLBACK, FALLBACK), List.of(), List.of()),
@@ -177,6 +187,7 @@ class RuleSetCompilerTest {
                         List.of(new Alias("same", "a", "Firma"), new Alias("same", "b", "Firma 2"))));
     }
 
+    /** Supplies malformed or incomplete configurations for validation tests. */
     private static Stream<ClassificationConfig> invalidConfigurations() {
         return Stream.of(
                 new ClassificationConfig(List.of(FALLBACK), null, List.of()),
@@ -193,10 +204,12 @@ class RuleSetCompilerTest {
                         List.of(new Alias("blank", "Firma", "\u00a0 "))));
     }
 
+    /** Builds a minimal valid configuration around the supplied rules. */
     private static ClassificationConfig config(Rule... rules) {
         return new ClassificationConfig(List.of(FALLBACK, SALARY), List.of(rules), List.of());
     }
 
+    /** Compiles the bundled starter configuration for matching tests. */
     private PreparedRuleSet starter() throws IOException {
         try (var input = new ClassPathResource("classification-default.json").getInputStream()) {
             return compiler.read(input);

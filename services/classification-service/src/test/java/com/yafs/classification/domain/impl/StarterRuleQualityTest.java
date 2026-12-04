@@ -10,7 +10,9 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+/** Evaluates the starter rules against additional labeled synthetic bookings from both bank profiles. */
 class StarterRuleQualityTest {
+    /** Checks that classified bookings match their labels and counts the cases left uncategorized. */
     @Test
     void measuresStarterRulesOnAdditionalLabeledBookingsFromBothBankProfiles() throws IOException {
         List<Booking> bookings = List.of(
@@ -49,5 +51,14 @@ class StarterRuleQualityTest {
         assertThat(bookings.size() - assigned).isEqualTo(5);
     }
 
+    /**
+     * Synthetic booking and its expected classification used for catalog evaluation.
+     *
+     * @param profile import profile represented by the booking
+     * @param counterparty synthetic counterparty name
+     * @param purpose synthetic payment purpose
+     * @param amount synthetic amount as a decimal string
+     * @param categoryId expected category ID
+     */
     private record Booking(String profile, String counterparty, String purpose, String amount, String categoryId) {}
 }

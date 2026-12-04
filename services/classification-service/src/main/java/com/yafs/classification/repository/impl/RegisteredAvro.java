@@ -30,6 +30,7 @@ import yafs.events.DeadLetterSource;
 import yafs.events.EnrichedTransaction;
 import yafs.events.RawTransaction;
 
+/** Handles schema-registry wire framing and decodes bookings with strict Avro and UTF-8 validation. */
 public final class RegisteredAvro implements TransactionEventCodec {
     private static final int HEADER_BYTES = 1 + Integer.BYTES;
     private static final int SCHEMA_NOT_FOUND = 40403;
@@ -51,17 +52,30 @@ public final class RegisteredAvro implements TransactionEventCodec {
     private final SchemaRegistryClient registry;
     private final KafkaAvroSerializer serializer;
 
+    /**
+     * Creates a codec backed by the supplied registry client and serializer.
+     *
+     * @param registry registry client that resolves writer schemas
+     * @param serializer serializer for outgoing Avro events
+     */
     public RegisteredAvro(SchemaRegistryClient registry, KafkaAvroSerializer serializer) {
         this.registry = registry;
         this.serializer = serializer;
     }
 
+    /**
+     * Opens a codec using a shared schema registry client for decoding and encoding.
+     *
+     * @param registryUrl URL of the schema registry
+     * @return the configured codec
+     */
     public static RegisteredAvro open(String registryUrl) {
         var registry = new RawSchemaRegistry(new RestService(registryUrl));
         return new RegisteredAvro(registry, new KafkaAvroSerializer(registry,
                 Map.of("schema.registry.url", registryUrl)));
     }
 
+    /** {@inheritDoc} */
     @Override
     public RawTransaction decode(byte[] payload) {
         if (payload == null || payload.length <= HEADER_BYTES || payload[0] != 0) {
@@ -82,16 +96,19 @@ public final class RegisteredAvro implements TransactionEventCodec {
         return readRaw(payload, avro.rawSchema(), reader);
     }
 
+    /** {@inheritDoc} */
     @Override
     public byte[] encode(String topic, SpecificRecord value) {
         return Retry.run(() -> serializer.serialize(topic, value), RegisteredAvro::isTransient);
     }
 
+    /** {@inheritDoc} */
     @Override
     public void close() {
         serializer.close();
     }
 
+    /** Looks up a writer schema and distinguishes an unknown schema ID from a registry failure. */
     private ParsedSchema getSchema(int id) {
         try {
             return registry.getSchemaById(id);
@@ -105,6 +122,7 @@ public final class RegisteredAvro implements TransactionEventCodec {
         }
     }
 
+    /** Decodes exactly one booking using the writer schema and the current reader schema. */
     private static RawTransaction readRaw(byte[] payload, Schema writer, Schema reader) {
         try {
             BinaryDecoder decoder = DecoderFactory.get().binaryDecoder(
@@ -119,6 +137,10 @@ public final class RegisteredAvro implements TransactionEventCodec {
         }
     }
 
+    /**
+     * Recognizes registry connection failures, timeouts, rate limits, and server errors through exception
+     * wrappers.
+     */
     private static boolean isTransient(RuntimeException failure) {
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
             if (cause instanceof IOException) {
@@ -132,10 +154,12 @@ public final class RegisteredAvro implements TransactionEventCodec {
         return false;
     }
 
+    /** Creates the stable invalid-payload failure consumed by the dead-letter path. */
     private static InvalidRawRecord.Error invalidAvro() {
         return new InvalidRawRecord.Error(InvalidRawRecord.INVALID_AVRO);
     }
 
+    /** Reads raw booking strings through a strict UTF-8 decoder that rejects malformed bytes. */
     private static final class StrictRawReader extends SpecificDatumReader<RawTransaction> {
         private static final SpecificData MODEL = new SpecificData(RawTransaction.class.getClassLoader());
 
@@ -148,10 +172,15 @@ public final class RegisteredAvro implements TransactionEventCodec {
         private final Utf8 utf8 = new Utf8();
         private final CharsetDecoder text = StandardCharsets.UTF_8.newDecoder();
 
+        /** Creates a reader with the original writer schema and the current booking schema. */
         private StrictRawReader(Schema writer, Schema reader) {
             super(writer, reader, MODEL);
         }
 
+        /**
+         * Decodes an Avro string from its original bytes so malformed UTF-8 is detected before replacement
+         * characters are introduced.
+         */
         @Override
         protected Object readString(Object old, Schema expected, Decoder in) throws IOException {
             // The Utf8 overload preserves the bytes. CharsetDecoder reports malformed sequences by default.
@@ -160,7 +189,9 @@ public final class RegisteredAvro implements TransactionEventCodec {
         }
     }
 
+    /** Wraps checked schema registry failures for the retry policy. */
     private static final class RegistryFailure extends RuntimeException {
+        /** Preserves the registry failure for retry classification. */
         private RegistryFailure(Exception cause) {
             super(cause);
         }

@@ -36,6 +36,7 @@ import java.util.regex.Pattern;
 import static com.yafs.classification.domain.impl.PreparedRuleSetImpl.FALLBACK_CATEGORY_ID;
 import static com.yafs.classification.domain.impl.PreparedRuleSetImpl.normalize;
 
+/** Compiles rules into an immutable snapshot with canonical JSON and a SHA-256 content version. */
 public final class RuleSetCompilerImpl implements RuleSetCompiler {
     private static final Pattern RESOURCE_ID = Pattern.compile("[a-z0-9][a-z0-9_-]*");
     private static final ObjectMapper JSON = JsonMapper.builder()
@@ -51,6 +52,7 @@ public final class RuleSetCompilerImpl implements RuleSetCompiler {
                     .setCoercion(CoercionInputShape.Boolean, CoercionAction.Fail))
             .build();
 
+    /** {@inheritDoc} */
     @Override
     public PreparedRuleSet read(InputStream source) throws IOException {
         JsonNode document = JSON.readTree(source);
@@ -64,6 +66,7 @@ public final class RuleSetCompilerImpl implements RuleSetCompiler {
         return compile(JSON.treeToValue(document, ClassificationConfig.class));
     }
 
+    /** {@inheritDoc} */
     @Override
     public PreparedRuleSet compile(ClassificationConfig config) {
         if (config == null || config.categories() == null || config.rules() == null || config.aliases() == null) {
@@ -81,6 +84,7 @@ public final class RuleSetCompilerImpl implements RuleSetCompiler {
         return new PreparedRuleSetImpl(canonicalConfig, sha256(canonicalJson), canonicalJson, aliases, rules);
     }
 
+    /** Indexes unique category IDs and requires an active fallback category. */
     private static Map<String, Category> validateCategories(List<Category> categories) {
         Map<String, Category> byId = new HashMap<>();
         for (Category category : categories) {
@@ -103,6 +107,7 @@ public final class RuleSetCompilerImpl implements RuleSetCompiler {
         return byId;
     }
 
+    /** Normalizes and validates alias keys and assigns a deterministic display name to equivalent targets. */
     private static Map<String, CanonicalCounterparty> compileAliases(List<Alias> aliases) {
         Set<String> ids = new HashSet<>();
         Map<String, String> aliasTargets = new HashMap<>();
@@ -129,6 +134,10 @@ public final class RuleSetCompilerImpl implements RuleSetCompiler {
         return compiled;
     }
 
+    /**
+     * Validates rule conditions, active category references, and unique priorities before sorting rules
+     * for matching.
+     */
     private static List<CompiledRule> compileRules(List<Rule> rules, Map<String, Category> categories) {
         Set<String> ids = new HashSet<>();
         Map<Integer, CompiledRule> compiled = new TreeMap<>(Comparator.reverseOrder());
@@ -162,10 +171,15 @@ public final class RuleSetCompilerImpl implements RuleSetCompiler {
         return List.copyOf(compiled.values());
     }
 
+    /** Builds a literal, Unicode-aware phrase pattern that requires a word boundary on either side. */
     private static Pattern compilePhrase(String phrase) {
         return Pattern.compile("(?:^|\\W)" + Pattern.quote(phrase) + "(?!\\w)", Pattern.UNICODE_CHARACTER_CLASS);
     }
 
+    /**
+     * Converts a configured amount direction to a numeric sign. A missing direction leaves the sign
+     * unrestricted.
+     */
     private static Integer amountSign(String direction) {
         if (direction == null) {
             return null;
@@ -178,12 +192,17 @@ public final class RuleSetCompilerImpl implements RuleSetCompiler {
         };
     }
 
+    /**
+     * Validates that an ID consists of the supported lowercase ASCII characters and starts with a letter
+     * or digit.
+     */
     private static void requireId(String id, String field) {
         if (id == null || !RESOURCE_ID.matcher(id).matches()) {
             throw invalid(field + " must start with a lowercase ASCII letter or digit and use only a-z, 0-9, _ or -");
         }
     }
 
+    /** Validates an identifier and reserves it in the current set of resource IDs. */
     private static void requireUniqueId(String id, String field, Set<String> ids) {
         requireId(id, field);
         if (!ids.add(id)) {
@@ -191,6 +210,7 @@ public final class RuleSetCompilerImpl implements RuleSetCompiler {
         }
     }
 
+    /** Returns normalized text or rejects an absent or blank value. */
     private static String requireText(String text, String field) {
         String normalized = normalize(text);
         if (normalized == null) {
@@ -199,6 +219,7 @@ public final class RuleSetCompilerImpl implements RuleSetCompiler {
         return normalized;
     }
 
+    /** Serializes the canonically ordered configuration to JSON bytes. */
     private static byte[] encode(ClassificationConfig config) {
         try {
             return JSON.writeValueAsBytes(config);
@@ -207,6 +228,7 @@ public final class RuleSetCompilerImpl implements RuleSetCompiler {
         }
     }
 
+    /** Computes the lowercase hexadecimal SHA-256 digest of the canonical JSON. */
     private static String sha256(byte[] input) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(input));
@@ -215,10 +237,12 @@ public final class RuleSetCompilerImpl implements RuleSetCompiler {
         }
     }
 
+    /** Creates a validation failure for malformed configuration content. */
     private static ConfigValidationException invalid(String message) {
         return new ConfigValidationException(message, false);
     }
 
+    /** Creates a validation failure for incompatible configuration entries. */
     private static ConfigValidationException conflict(String message) {
         return new ConfigValidationException(message, true);
     }

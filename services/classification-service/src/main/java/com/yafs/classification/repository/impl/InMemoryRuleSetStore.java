@@ -9,18 +9,26 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
+/** Stores one active rule snapshot and atomically replaces it when its content version matches. */
 public final class InMemoryRuleSetStore implements RuleSetStore {
     private final AtomicReference<PreparedRuleSet> active;
 
+    /**
+     * Initializes the local store.
+     *
+     * @param initial validated snapshot to make active
+     */
     public InMemoryRuleSetStore(PreparedRuleSet initial) {
         active = new AtomicReference<>(Objects.requireNonNull(initial));
     }
 
+    /** {@inheritDoc} */
     @Override
     public PreparedRuleSet current() {
         return active.get();
     }
 
+    /** {@inheritDoc} */
     @Override
     public boolean replace(String expectedVersion, PreparedRuleSet replacement) {
         Objects.requireNonNull(replacement);

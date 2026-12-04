@@ -111,6 +111,15 @@ Batch stößt sie keine Offset-Bestätigung an. Beim Wiederanlauf können auch
 bereits veröffentlichte Records aus diesem Batch erneut ausgegeben werden.
 [ADR 0008](../../decisions/0008-classification-batch-failure.md)
 
+Bei einem vorübergehenden Kafka-Ausfall bleibt die Anwendung aktiv und
+versucht erneut, Kafka zu erreichen. Die Readiness meldet währenddessen
+`OUT_OF_SERVICE`. Betrifft die Störung einen laufenden Batch, wird er mit
+Wartezeit erneut verarbeitet. Geht die Antwort auf einen Offset-Commit
+verloren, sind die tatsächlich in Kafka gespeicherten Offsets maßgeblich.
+Die Liveness bleibt vom Kafka-Zustand unabhängig. Bei fatalen Fehlern
+endet der Prozess auch dann mit Fehlerstatus, wenn das Abmelden des
+Consumers scheitert.
+
 ## Akzeptanzkriterien
 
 | ID | Beobachtbares Verhalten |
@@ -124,6 +133,7 @@ bereits veröffentlichte Records aus diesem Batch erneut ausgegeben werden.
 | CLS-07 | Je Partition liest Classification am bestätigten Offset der Consumer-Gruppe weiter, sofern er gültig ist. Ohne gültigen bestätigten Offset beginnt die Verarbeitung beim ältesten verfügbaren Record. |
 | CLS-08 | Der Dienst lädt ohne Konfigurations-Override den mitgelieferten Startkatalog einschließlich Aliasen und Regeln. Für die Beispiele des [Startkatalogs](starter-rules.md) liefert er die erwartete Kategorie und Regel-ID. |
 | CLS-09 | Eine nach erfolgreichem CRUD-Aufruf begonnene Buchung verwendet auf derselben Instanz die neue Konfigurationsversion. Eine bereits begonnene Buchung verwendet für alle ihre Regeln genau den zuvor gelesenen lokalen Stand. Der Abruf über das Speicherinterface führt zu keiner Datenbankabfrage. |
+| CLS-10 | Bei einem Kafka-Ausfall liefert Readiness HTTP 503 und Liveness weiterhin HTTP 200. Sobald das Eingangs-Topic wieder erreichbar und ein ausstehender Batch abgeschlossen ist, liefert Readiness wieder HTTP 200. Die Anwendung verarbeitet ohne Neustart weiter. |
 
 ## Betrieb im ersten Inkrement
 

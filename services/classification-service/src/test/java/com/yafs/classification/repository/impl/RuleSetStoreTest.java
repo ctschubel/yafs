@@ -18,11 +18,13 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
+/** Checks snapshot replacement, retention of category identifiers, and atomic concurrent updates. */
 class RuleSetStoreTest {
     private static final Category FALLBACK = new Category("uncategorized", "Nicht kategorisiert", "active");
     private static final Category DINING = new Category("dining", "Gastronomie", "active");
     private final RuleSetCompiler compiler = new RuleSetCompilerImpl();
 
+    /** Verifies that readers holding the previous snapshot can finish after a replacement. */
     @Test
     void replacesTheFullSnapshotAndKeepsOlderReadsUsable() {
         PreparedRuleSet initial = prepared("initial", List.of());
@@ -39,6 +41,7 @@ class RuleSetStoreTest {
         assertThat(store.replace(next.version(), prepared("next", List.of(rule)))).isTrue();
     }
 
+    /** Verifies that a replacement cannot remove currently reserved category IDs. */
     @Test
     void keepsCurrentCategoryIdsReservedDuringReplacement() {
         PreparedRuleSet initial = compiler.compile(new ClassificationConfig(
@@ -52,6 +55,7 @@ class RuleSetStoreTest {
         assertThat(store.current()).isSameAs(initial);
     }
 
+    /** Verifies atomic version checking for concurrent writes. */
     @Test
     void onlyOneConcurrentWriteWithTheSameVersionSucceeds() throws Exception {
         PreparedRuleSet initial = prepared("initial", List.of());
@@ -79,6 +83,7 @@ class RuleSetStoreTest {
         }
     }
 
+    /** Creates a valid prepared configuration from the supplied category name and rules. */
     private PreparedRuleSet prepared(String name, List<Rule> rules) {
         return compiler.compile(new ClassificationConfig(
                 List.of(FALLBACK, new Category(DINING.id(), name, DINING.status())), rules, List.of()));
