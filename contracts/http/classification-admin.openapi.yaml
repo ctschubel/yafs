@@ -1,0 +1,576 @@
+openapi: 3.0.3
+info:
+  title: YAFS Classification Admin API
+  version: 0.1.0
+  description: |
+    Vertrag zu Spec 002. Verwaltet den globalen Regelstand einer
+    Classification-Instanz. Kategorien, Regeln und Aliase sind eigene
+    Ressourcen. Jede Änderung wird gegen den gesamten Regelstand geprüft
+    und vor der Erfolgsantwort lokal atomar aktiviert. Raw-Verarbeitungen,
+    die danach in derselben Instanz beginnen, nutzen den neuen Stand.
+    Alle Lese- und erfolgreichen Schreibantworten liefern die Version des
+    jeweils dargestellten Regelstands als ETag. Schreibzugriffe erfordern
+    einen konkreten ETag dieses Stands. Das erste Inkrement bindet den
+    Dienst lokal über Loopback.
+servers:
+  - url: http://127.0.0.1:8083
+    description: Lokale Classification-Instanz mit Standardport.
+paths:
+  /api/v1/admin/classification/config:
+    get:
+      operationId: getClassificationConfig
+      summary: Vollständigen Regelstand exportieren
+      description: |
+        Das JSON-Dokument kann als Startkonfiguration verwendet werden.
+      responses:
+        '200':
+          description: Aktueller Stand der Ressource.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ConfigETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassificationConfig'
+  /api/v1/admin/classification/categories:
+    get:
+      operationId: listClassificationCategories
+      summary: Kategorien auflisten
+      description: |
+        Enthält auch stillgelegte Kategorien und die Rückfallkategorie.
+      responses:
+        '200':
+          description: Aktueller Stand der Ressource.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ConfigETag'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Category'
+    post:
+      operationId: createClassificationCategory
+      summary: Kategorie anlegen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCategory'
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '201':
+          description: Ressource angelegt.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ConfigETag'
+            Location:
+              description: Pfad der angelegten Ressource.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Category'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/VersionConflict'
+        '428':
+          $ref: '#/components/responses/VersionRequired'
+  /api/v1/admin/classification/categories/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      operationId: getClassificationCategory
+      summary: Kategorie lesen
+      responses:
+        '200':
+          description: Aktueller Stand der Ressource.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ConfigETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Category'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: updateClassificationCategory
+      summary: Kategorie ändern
+      description: |
+        Ändert den Anzeigenamen. Die ID und der Status stammen aus dem bestehenden Katalog.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoryValues'
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: Aktueller Stand der Ressource.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ConfigETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Category'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/VersionConflict'
+        '428':
+          $ref: '#/components/responses/VersionRequired'
+    delete:
+      operationId: deleteClassificationCategory
+      summary: Kategorie entfernen
+      description: |
+        Legt die Kategorie still. Regeln mit dieser Zielkategorie verursachen einen Konflikt.
+        Die Rückfallkategorie uncategorized bleibt aktiv. Die Kategorie-ID bleibt im Katalog lesbar.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: Änderung abgeschlossen.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ConfigETag'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/VersionConflict'
+        '428':
+          $ref: '#/components/responses/VersionRequired'
+  /api/v1/admin/classification/rules:
+    get:
+      operationId: listClassificationRules
+      summary: Regeln auflisten
+      responses:
+        '200':
+          description: Aktueller Stand der Ressource.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ConfigETag'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Rule'
+    post:
+      operationId: createClassificationRule
+      summary: Regel anlegen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRule'
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '201':
+          description: Ressource angelegt.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ConfigETag'
+            Location:
+              description: Pfad der angelegten Ressource.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rule'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/VersionConflict'
+        '428':
+          $ref: '#/components/responses/VersionRequired'
+  /api/v1/admin/classification/rules/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      operationId: getClassificationRule
+      summary: Regel lesen
+      responses:
+        '200':
+          description: Aktueller Stand der Ressource.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ConfigETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rule'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: updateClassificationRule
+      summary: Regel ändern
+      description: |
+        Ersetzt die Regelbedingungen, Priorität und Zielkategorie der bestehenden Regel.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RuleValues'
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: Aktueller Stand der Ressource.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ConfigETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rule'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/VersionConflict'
+        '428':
+          $ref: '#/components/responses/VersionRequired'
+    delete:
+      operationId: deleteClassificationRule
+      summary: Regel entfernen
+      description: |
+        Entfernt die Regel aus dem aktiven Regelstand.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: Änderung abgeschlossen.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ConfigETag'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '412':
+          $ref: '#/components/responses/VersionConflict'
+        '428':
+          $ref: '#/components/responses/VersionRequired'
+  /api/v1/admin/classification/aliases:
+    get:
+      operationId: listClassificationAliases
+      summary: Gegenpartei-Aliase auflisten
+      responses:
+        '200':
+          description: Aktueller Stand der Ressource.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ConfigETag'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Alias'
+    post:
+      operationId: createClassificationAlias
+      summary: Gegenpartei-Alias anlegen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAlias'
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '201':
+          description: Ressource angelegt.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ConfigETag'
+            Location:
+              description: Pfad der angelegten Ressource.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Alias'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/VersionConflict'
+        '428':
+          $ref: '#/components/responses/VersionRequired'
+  /api/v1/admin/classification/aliases/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      operationId: getClassificationAlias
+      summary: Gegenpartei-Alias lesen
+      responses:
+        '200':
+          description: Aktueller Stand der Ressource.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ConfigETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Alias'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: updateClassificationAlias
+      summary: Gegenpartei-Alias ändern
+      description: |
+        Ersetzt die erkannte Schreibweise und den einheitlichen Namen des bestehenden Alias.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AliasValues'
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: Aktueller Stand der Ressource.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ConfigETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Alias'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/VersionConflict'
+        '428':
+          $ref: '#/components/responses/VersionRequired'
+    delete:
+      operationId: deleteClassificationAlias
+      summary: Gegenpartei-Alias entfernen
+      description: |
+        Entfernt die Namenszuordnung aus dem aktiven Regelstand.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: Änderung abgeschlossen.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ConfigETag'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '412':
+          $ref: '#/components/responses/VersionConflict'
+        '428':
+          $ref: '#/components/responses/VersionRequired'
+components:
+  parameters:
+    ResourceId:
+      in: path
+      name: id
+      required: true
+      schema:
+        $ref: '#/components/schemas/ResourceId'
+    IfMatch:
+      in: header
+      name: If-Match
+      required: true
+      description: Genau ein konkreter starker ETag des erwarteten Regelstands.
+      schema:
+        type: string
+        pattern: '^"[0-9a-f]{64}"$'
+  headers:
+    ConfigETag:
+      description: Starker ETag des zugehörigen vollständigen Regelstands.
+      schema:
+        type: string
+        pattern: '^"[0-9a-f]{64}"$'
+  responses:
+    InvalidRequest:
+      description: Ungültiger Request, etwa eine leere Textbedingung oder ein ungültiges Versionsformat.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Die angeforderte Ressource ist unbekannt.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: Die Änderung kollidiert mit dem Katalog, etwa durch eine doppelte ID oder Priorität, einen doppelten Alias oder eine ungültige Kategoriereferenz.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    VersionConflict:
+      description: Der mit If-Match übergebene Regelstand ist überholt. Den aktuellen Stand erneut lesen.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    VersionRequired:
+      description: Der Schreibzugriff erfordert If-Match.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    ResourceId:
+      type: string
+      pattern: '^[a-z0-9][a-z0-9_-]*$'
+      description: Stabile Kennung der Ressource.
+    NonBlankText:
+      type: string
+      minLength: 1
+      pattern: '\S'
+      description: Text mit mindestens einem Zeichen außer Leerraum.
+    CategoryValues:
+      type: object
+      required: [displayName]
+      properties:
+        displayName:
+          $ref: '#/components/schemas/NonBlankText'
+    CreateCategory:
+      allOf:
+        - $ref: '#/components/schemas/CategoryValues'
+        - type: object
+          required: [id]
+          properties:
+            id:
+              $ref: '#/components/schemas/ResourceId'
+    Category:
+      allOf:
+        - $ref: '#/components/schemas/CreateCategory'
+        - type: object
+          required: [status]
+          properties:
+            status:
+              type: string
+              enum: [active, retired]
+    RuleValues:
+      type: object
+      description: |
+        Alle angegebenen Bedingungen müssen zutreffen. Mindestens eine
+        Textbedingung ist erforderlich. Die höchste passende Priorität
+        gewinnt. Prioritäten sind im Regelstand eindeutig. Die
+        Kategorie muss aktiv sein. Die Rückfallkategorie uncategorized
+        greift bei fehlendem Regeltreffer.
+      required: [categoryId, priority]
+      anyOf:
+        - required: [counterpartyEquals]
+        - required: [purposeContainsPhrase]
+      properties:
+        categoryId:
+          $ref: '#/components/schemas/ResourceId'
+        priority:
+          type: integer
+          format: int32
+          minimum: 1
+        counterpartyEquals:
+          $ref: '#/components/schemas/NonBlankText'
+        purposeContainsPhrase:
+          $ref: '#/components/schemas/NonBlankText'
+        amountDirection:
+          type: string
+          enum: [positive, negative, zero]
+    CreateRule:
+      allOf:
+        - $ref: '#/components/schemas/RuleValues'
+        - type: object
+          required: [id]
+          properties:
+            id:
+              $ref: '#/components/schemas/ResourceId'
+      example:
+        id: paypal-deutsche-bahn
+        categoryId: transport
+        priority: 300
+        counterpartyEquals: PayPal
+        purposeContainsPhrase: zahlung an deutsche bahn
+        amountDirection: negative
+    Rule:
+      $ref: '#/components/schemas/CreateRule'
+    AliasValues:
+      type: object
+      description: |
+        Der normalisierte erkannte Name ist im Regelstand eindeutig.
+        Jede Buchung verwendet höchstens eine Aliaszuordnung.
+      required: [name, canonicalName]
+      properties:
+        name:
+          $ref: '#/components/schemas/NonBlankText'
+        canonicalName:
+          $ref: '#/components/schemas/NonBlankText'
+    CreateAlias:
+      allOf:
+        - $ref: '#/components/schemas/AliasValues'
+        - type: object
+          required: [id]
+          properties:
+            id:
+              $ref: '#/components/schemas/ResourceId'
+    Alias:
+      $ref: '#/components/schemas/CreateAlias'
+    ClassificationConfig:
+      type: object
+      required: [categories, rules, aliases]
+      properties:
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/Category'
+        rules:
+          type: array
+          items:
+            $ref: '#/components/schemas/Rule'
+        aliases:
+          type: array
+          items:
+            $ref: '#/components/schemas/Alias'
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string

@@ -61,12 +61,12 @@
     {
       "name": "merchantNormalized",
       "type": "string",
-      "doc": "Normalized merchant name for deduplication"
+      "doc": "Normalized counterparty for grouping. Empty when the counterparty is unknown."
     },
     {
       "name": "category",
       "type": "string",
-      "doc": "Transaction category (e.g., Groceries, Travel, Subscription)"
+      "doc": "Stable classification category ID, including uncategorized."
     },
     {
       "name": "purpose",
@@ -84,7 +84,19 @@
       "name": "isRecurring",
       "type": "boolean",
       "default": false,
-      "doc": "Flag indicating if this is a recurring payment"
+      "doc": "False on the first Classification increment, which does not assess recurrence."
+    },
+    {
+      "name": "classificationConfigVersion",
+      "type": ["null", "string"],
+      "default": null,
+      "doc": "SHA-256 of the active classification configuration. Absent on legacy events."
+    },
+    {
+      "name": "classificationRuleId",
+      "type": ["null", "string"],
+      "default": null,
+      "doc": "ID of the winning rule, if any. Absent on fallback and legacy events."
     }
   ]
 }

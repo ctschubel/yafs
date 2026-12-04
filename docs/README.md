@@ -33,19 +33,20 @@ einschließlich der noch nicht committeten Änderungen.
 - [0005: Dubletten in Persistence abfangen](decisions/0005-deduplication-in-persistence.md)
 - [0006: CSV-Zeilenhash als Buchungsschlüssel](decisions/0006-csv-row-hash.md)
 - [0007: Quarkus 4 und Native Image für Ingestion](decisions/0007-ingestion-quarkus4-native.md)
+- [0008: Classification bestätigt vollständig verarbeitete Kafka-Batches](decisions/0008-classification-batch-failure.md)
 
 ## Features
 
 | Spec | Stand |
 | --- | --- |
 | [001 CSV-Import](specs/001-csv-import/spec.md) | Ingestion implementiert und lokal bis Kafka geprüft. |
-| [002 Klassifizierung](specs/002-rule-based-classification/spec.md) | Fachlicher Entwurf aus dem vorhandenen Zielbild; noch keine Implementierung. |
+| [002 Klassifizierung](specs/002-rule-based-classification/spec.md) | Implementierung mit [Plan](specs/002-rule-based-classification/plan.md) und [Prüfnachweisen](specs/002-rule-based-classification/tasks.md). |
 | [003 Persistenz](specs/003-transaction-persistence/spec.md) | Fachlicher Entwurf aus dem vorhandenen Zielbild; noch keine Implementierung. |
+| [004 Neuklassifizierung](specs/004-transaction-reclassification/spec.md) | Entwurf für die gezielte Neuklassifizierung gespeicherter Buchungen nach Spec 002 und 003. |
 
-Beim Import existieren bereits [Plan](specs/001-csv-import/plan.md) und
-[Aufgaben](specs/001-csv-import/tasks.md). Die beiden nachgelagerten Features
-bleiben bis zur fachlichen Präzisierung bewusst bei einer Spec mit offenen
-Fragen; es werden keine scheinbar ausführbaren Detailpläne erfunden.
+Beim Import dokumentieren [Plan](specs/001-csv-import/plan.md) und
+[Aufgaben](specs/001-csv-import/tasks.md) die Umsetzung. Die Persistenz-Spec
+hält das Ziel und die offenen Fragen für die spätere Planung fest.
 
 ## Wie der Status zu lesen ist
 

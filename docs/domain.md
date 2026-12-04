@@ -17,6 +17,11 @@ getrennt beschrieben. Die folgenden Regeln sind noch nicht durchgehend umgesetzt
 | RawTransaction | Vereinheitlichte Darstellung einer Buchung vor der Klassifizierung. „Raw“ bedeutet hier nicht die unveränderte CSV-Zeile. |
 | EnrichedTransaction | Geplante Darstellung derselben Buchung mit zusätzlicher Klassifizierung. |
 | Gegenpartei / `merchant` | Aus dem Export abgeleiteter Zahlungspartner. Kann auch eine Privatperson oder ein Arbeitgeber sein. |
+| Kategorie | Fachliche Gruppe für klassifizierte Buchungen. Sie besitzt eine stabile Kennung und einen Anzeigenamen. |
+| Klassifizierungsregel | Priorisierte Bedingungen für eine einzelne Buchung und die Kategorie, die bei einem Treffer zugewiesen wird. |
+| Gegenpartei-Alias | Zuordnung einer Schreibweise zu einem einheitlichen Gegenparteinamen. |
+| Regelstand | Gemeinsamer Stand der Kategorien, Klassifizierungsregeln und Gegenpartei-Aliase. |
+| Klassifizierung | Kategoriezuordnung einer einzelnen Buchung anhand eines Regelstands. Ein Regeltreffer kann die Zuordnung begründen. |
 | Wiederkehrende Zahlung | Geplante fachliche Klassifizierung; Abstände, Toleranzen und erforderliche Historie sind noch nicht definiert. |
 
 Beziehung: Konto → viele Buchungen; Import → ein Konto und viele Zeilen;
@@ -60,5 +65,10 @@ Eine erneute Zustellung desselben Events ist ein Transportfall. Ein erneuter
 CSV-Import derselben Buchung ist ein fachlicher Wiederimport. Im MVP deckt
 derselbe Datenbankschlüssel beide Fälle ab, wenn Benutzer, Konto und
 der Hash des CSV-Datensatzes gleich bleiben.
+
+Der Regelstand enthält die konfigurierbaren Kategorien, Regeln und Aliase.
+Die Klassifizierung ist die daraus berechnete Zuordnung für eine Buchung.
+Der [Entwurf zu Spec 002](specs/002-rule-based-classification/spec.md)
+beschreibt Verwaltung und Gültigkeit des Regelstands.
 
 Weitere offene Regeln stehen in [offene Entscheidungen](open-questions.md).

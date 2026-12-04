@@ -12,6 +12,13 @@ Schlüssels bleiben Anzahl und Inhalt der gespeicherten Datensätze unverändert
 Elasticsearch bleibt eine optionale spätere Projektion; Reporting-Endpunkte
 und ein UI sind hier noch nicht spezifiziert.
 
+Die gespeicherte Buchung umfasst die ursprünglichen Eingabefelder für die
+Klassifizierung, etwa Gegenpartei und Verwendungszweck, sowie die aktuelle
+Anreicherung. Damit kann die spätere
+[Neuklassifizierung nach Spec 004](../004-transaction-reclassification/spec.md)
+dieselben Buchungsdaten erneut auswerten. Spec 004 beschreibt den gezielten
+Korrekturablauf.
+
 ## Schnittstellen
 
 - Eingang: [EnrichedTransaction](../../../contracts/events/enriched-transaction.md).
@@ -22,7 +29,7 @@ und ein UI sind hier noch nicht spezifiziert.
 
 | ID | Entwurf | Noch erforderlich |
 | --- | --- | --- |
-| PER-01 | Ein gültiges Enriched-Event wird mit fachlich unveränderten Buchungswerten und zugehöriger Anreicherung gespeichert. | Datenmodell, Typen, Präzision und Migration. |
+| PER-01 | Ein gültiges Enriched-Event wird mit seinen ursprünglichen Buchungswerten einschließlich der Klassifizierungseingaben und mit der zugehörigen Anreicherung gespeichert. | Datenmodell, Typen, Präzision und Migration. |
 | PER-02 | Erneute Verarbeitung desselben Tupels aus Benutzer-ID, Konto-ID und Zeilenhash legt keinen zweiten Datensatz an und ändert den vorhandenen nicht. Derselbe Hash in einem anderen Benutzer- oder Kontokontext bildet einen eigenen Schlüssel. | DB-Constraint und Test paralleler Zustellungen. Hash-Semantik und MVP-Grenze stehen in [ADR 0006](../../decisions/0006-csv-row-hash.md). |
 | PER-03 | Ein DB-Fehler führt nicht zur erfolgreichen Offset-Bestätigung eines ungespeicherten Datensatzes. Wiederholung nach Absturz ist sicher. | Commit-/Fehlerstrategie und Ausfalltests. |
 | PER-04 | Benutzer, Konto, Buchungstag, Betragsvorzeichen, Quelle und Anreicherung bleiben nachvollziehbar. | Benutzer-/Konto-/Event-Vertrag und separate Verarbeitungszeit. |

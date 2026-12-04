@@ -7,8 +7,11 @@ von beschlossenem, noch nicht implementiertem Verhalten.
 | Schnittstelle | Struktur | Semantik und Stand |
 | --- | --- | --- |
 | Ingestion HTTP | [OpenAPI](http/ingestion.openapi.yaml) | Implementiert und mit dem paketierten Dienst lokal geprüft. |
+| Classification Admin HTTP | [OpenAPI](http/classification-admin.openapi.yaml) | CRUD und Export des Regelstands auf der lokalen Instanz. |
 | RawTransaction | [Avro](src/main/avro/raw-transaction.avsc) | [Event-Semantik](events/raw-transaction.md), Producer implementiert und gegen Kafka getestet. |
 | EnrichedTransaction | [Avro](src/main/avro/enriched-transaction.avsc) | [Event-Semantik](events/enriched-transaction.md), Producer/Consumer fehlen. |
+| DeadLetterRecord | [Avro](src/main/avro/dead-letter-record.avsc) | [Wiederverwendbarer Nachrichtentyp](events/dead-letter-record.md) für nicht verarbeitbare Kafka-Records. |
+| Classification-DLQ | [DeadLetterRecord](events/dead-letter-record.md) | [Vertrag](events/classification-dead-letter.md) für dauerhaft ungültige Raw-Events. |
 
 ## Pflege
 

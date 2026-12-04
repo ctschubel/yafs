@@ -27,7 +27,7 @@ Ingestion (Quarkus; lokal bis Kafka geprüft)
 Kafka: raw-transactions
     |
     v
-Classification (Spring Boot; nur Maven-Modul vorhanden)
+Classification (Spring Boot)
     |    EnrichedTransaction
     v
 Kafka: enriched-transactions
@@ -50,7 +50,7 @@ vollständiges Event-Sourcing-System festzulegen.
 | Komponente | Verantwortung | Bestehende Implementierung |
 | --- | --- | --- |
 | [Ingestion](components/ingestion.md) | Gewähltes CSV-Profil validieren, Buchungen normalisieren, stabile IDs vergeben und Raw-Events veröffentlichen. | DKB- und Volksbank-Import sowie Kafka-Veröffentlichung geprüft. |
-| [Classification](components/classification.md) | Gegenpartei/Kategorie ergänzen; Wiederkehrerkennung noch zu präzisieren. | POM und Abhängigkeiten, keine Anwendung. |
+| [Classification](components/classification.md) | Gegenpartei und Kategorie pro Buchung anhand ihrer Felder und des aktiven Regelstands ergänzen. | Kafka-Verarbeitung, In-Memory-Regelstand, lokale Admin-API und DLQ. |
 | [Persistence](components/persistence.md) | Enriched-Events dauerhaft und wiederholbar sicher speichern. | POM und Abhängigkeiten, keine Anwendung. |
 | [Contracts](../contracts/README.md) | Gemeinsame Eventstrukturen und Schnittstellensemantik. | Avro-Schemas/Codegenerierung; HTTP-Vertrag und Event-Semantik. |
 
@@ -77,9 +77,8 @@ sie stellen keine Aussage über aktuelle Empfehlungen oder verfügbare Updates d
 | Speicherung | PostgreSQL 15 als Compose-Image. |
 | Optionale Suche | Elasticsearch/Kibana 8.10.0. |
 
-Maven-Abhängigkeiten belegen keine ausführbare Anwendung. Insbesondere sind
-Spring-Boot-Startklassen und Migrationen noch nicht vorhanden. Die beiden
-Spring-Boot-Pluginversionen sind derzeit nicht explizit verwaltet.
+Classification ist als ausführbares Spring-Boot-JAR paketiert.
+Persistence ist als Maven-Modul mit Abhängigkeiten vorbereitet.
 
 ## Contracts und fachliche Bedeutung
 
@@ -104,7 +103,9 @@ bei Kafka-Fehlern. Ein erneuter Import verwendet denselben Zeilenhash.
 Bereits bestätigte Sends bleiben bei einem späteren Sendefehler bestehen.
 Die noch geplante Datenbankeindeutigkeit beschreibt
 [ADR 0005](decisions/0005-deduplication-in-persistence.md).
-Die Fehlerstrategie für Consumer steht unter Q-10 im [Register](open-questions.md).
+Classification bestätigt fertig verarbeitete Batches nach dem Kafka-Versand
+und leitet ungültige Records an die DLQ. Der Batch-Abbruch ist in
+[ADR 0008](decisions/0008-classification-batch-failure.md) dokumentiert.
 
 ## Lokale Infrastruktur
 
@@ -143,8 +144,7 @@ Bestehende Grundlagen: [ADR 0001](decisions/0001-event-driven-pipeline.md),
 [ADR 0004](decisions/0004-account-scoped-deduplication.md),
 [ADR 0005](decisions/0005-deduplication-in-persistence.md).
 
-Der [CSV-Import](specs/001-csv-import/spec.md) ist bis Kafka umgesetzt.
-[Klassifizierung](specs/002-rule-based-classification/spec.md)
-und [Persistenz](specs/003-transaction-persistence/spec.md) sind nachgelagerte
-Entwürfe. Kubernetes, CI/CD, komplexe Analytik und zusätzliche Infrastruktur
-werden erst bei konkretem Bedarf ausgearbeitet.
+Der [CSV-Import](specs/001-csv-import/spec.md) und die
+[Klassifizierung](specs/002-rule-based-classification/spec.md) sind umgesetzt.
+Als nächstes Inkrement ist die [Persistenz](specs/003-transaction-persistence/spec.md)
+vorgesehen.

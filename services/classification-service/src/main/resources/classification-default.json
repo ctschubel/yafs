@@ -1,0 +1,92 @@
+{
+  "categories": [
+    {"id": "groceries", "displayName": "Lebensmittel und Supermarkt", "status": "active"},
+    {"id": "housing", "displayName": "Wohnen und Miete", "status": "active"},
+    {"id": "utilities", "displayName": "Energie und Versorgung", "status": "active"},
+    {"id": "transport", "displayName": "Mobilität", "status": "active"},
+    {"id": "dining", "displayName": "Gastronomie", "status": "active"},
+    {"id": "insurance", "displayName": "Versicherungen", "status": "active"},
+    {"id": "salary", "displayName": "Lohn und Gehalt", "status": "active"},
+    {"id": "transfer", "displayName": "Eigene Umbuchungen", "status": "active"},
+    {"id": "uncategorized", "displayName": "Nicht kategorisiert", "status": "active"}
+  ],
+  "rules": [
+    {
+      "id": "paypal-deutsche-bahn",
+      "categoryId": "transport",
+      "priority": 300,
+      "counterpartyEquals": "PayPal",
+      "purposeContainsPhrase": "zahlung an deutsche bahn",
+      "amountDirection": "negative"
+    },
+    {"id": "merchant-deutsche-bahn", "categoryId": "transport", "priority": 240, "counterpartyEquals": "Deutsche Bahn"},
+    {"id": "merchant-rewe", "categoryId": "groceries", "priority": 230, "counterpartyEquals": "REWE"},
+    {"id": "merchant-edeka", "categoryId": "groceries", "priority": 220, "counterpartyEquals": "EDEKA"},
+    {"id": "merchant-lidl", "categoryId": "groceries", "priority": 210, "counterpartyEquals": "Lidl"},
+    {"id": "merchant-aldi-nord", "categoryId": "groceries", "priority": 200, "counterpartyEquals": "ALDI NORD"},
+    {"id": "merchant-aldi-sued", "categoryId": "groceries", "priority": 190, "counterpartyEquals": "ALDI SÜD"},
+    {"id": "merchant-burger-king", "categoryId": "dining", "priority": 180, "counterpartyEquals": "Burger King"},
+    {"id": "merchant-mcdonalds", "categoryId": "dining", "priority": 170, "counterpartyEquals": "McDonald's"},
+    {
+      "id": "purpose-wohnungsmiete",
+      "categoryId": "housing",
+      "priority": 150,
+      "purposeContainsPhrase": "wohnungsmiete",
+      "amountDirection": "negative"
+    },
+    {
+      "id": "purpose-kaltmiete",
+      "categoryId": "housing",
+      "priority": 140,
+      "purposeContainsPhrase": "kaltmiete",
+      "amountDirection": "negative"
+    },
+    {
+      "id": "purpose-warmmiete",
+      "categoryId": "housing",
+      "priority": 130,
+      "purposeContainsPhrase": "warmmiete",
+      "amountDirection": "negative"
+    },
+    {
+      "id": "purpose-stromabschlag",
+      "categoryId": "utilities",
+      "priority": 120,
+      "purposeContainsPhrase": "stromabschlag",
+      "amountDirection": "negative"
+    },
+    {
+      "id": "purpose-gasabschlag",
+      "categoryId": "utilities",
+      "priority": 110,
+      "purposeContainsPhrase": "gasabschlag",
+      "amountDirection": "negative"
+    },
+    {
+      "id": "purpose-gehaltszahlung",
+      "categoryId": "salary",
+      "priority": 100,
+      "purposeContainsPhrase": "gehaltszahlung",
+      "amountDirection": "positive"
+    },
+    {
+      "id": "purpose-lohnzahlung",
+      "categoryId": "salary",
+      "priority": 90,
+      "purposeContainsPhrase": "lohnzahlung",
+      "amountDirection": "positive"
+    },
+    {
+      "id": "purpose-versicherungsbeitrag",
+      "categoryId": "insurance",
+      "priority": 80,
+      "purposeContainsPhrase": "versicherungsbeitrag",
+      "amountDirection": "negative"
+    }
+  ],
+  "aliases": [
+    {"id": "aldi-sued-alias", "name": "ALDI SUED", "canonicalName": "ALDI SÜD"},
+    {"id": "db-vertrieb-alias", "name": "DB Vertrieb GmbH", "canonicalName": "Deutsche Bahn"},
+    {"id": "mcdonalds-apostrophe", "name": "McDonald’s", "canonicalName": "McDonald's"}
+  ]
+}

@@ -7,20 +7,19 @@ Spec-Driven Development; Einstieg ist [AGENTS.md](AGENTS.md).
 
 ## Aktueller Stand
 
-Stand 01.12.2026.
+Stand 04.12.2026.
 
 | Bereich | Stand |
 | --- | --- |
 | CSV-Import | DKB- und Volksbank-Import mit vollständiger Validierung, stabilem Hash und bestätigten Kafka-Sends. |
-| Tests | 26 Unit-Tests sowie lokale JVM- und Native-Prüfungen der HTTP-API mit Kafka und Schema Registry. |
-| Events | RawTransaction und EnrichedTransaction als Avro-Schemas mit Java-Codegenerierung vorhanden. |
-| Classification | Spring-Boot-Maven-Modul vorbereitet; noch kein Anwendungscode. |
+| Tests | Import- und Classification-Tests im Maven-Reactor sowie lokale Prüfungen mit Kafka und Schema Registry. |
+| Events | RawTransaction, EnrichedTransaction und DeadLetterRecord als Avro-Schemas mit Java-Codegenerierung. |
+| Classification | Regelbasierte Verarbeitung mit Startkatalog, lokaler Admin-API und DLQ. |
 | Persistence | Spring-Boot-Maven-Modul vorbereitet; noch keine Consumer, Entitäten oder Migrationen. |
 | Infrastruktur | Compose für Kafka, ZooKeeper, Registry, AKHQ und PostgreSQL; Elasticsearch/Kibana optional. Keine Anwendungsservices enthalten. |
 
-Ingestion wurde bis zur Veröffentlichung in Kafka geprüft. Classification
-und Persistence sind im Zielbild beschrieben.
-[Prüfnachweise](docs/specs/001-csv-import/tasks.md)
+Die Prüfnachweise stehen bei [Ingestion](docs/specs/001-csv-import/tasks.md)
+und [Classification](docs/specs/002-rule-based-classification/tasks.md).
 
 ## Zielarchitektur
 
@@ -28,7 +27,7 @@ und Persistence sind im Zielbild beschrieben.
 CSV / HTTP
     → Ingestion (Quarkus)
     → Kafka: raw-transactions
-    → Classification (Spring Boot, geplant)
+    → Classification (Spring Boot)
     → Kafka: enriched-transactions
     → Persistence (Spring Boot, geplant)
     → PostgreSQL (geplanter führender Datenspeicher)
@@ -72,9 +71,11 @@ docker compose -f infrastructure/docker-compose.yml --profile with-es up -d
 
 Compose startet keine YAFS-Anwendungen und legt noch kein fachliches
 Datenbankschema an. Ein Kafka-Broker ist konfiguriert, kein Mehrbroker-Cluster.
-Ingest verwendet Port 8082, AKHQ Port 8080. Hostclients nutzen den Kafka-Listener
-`localhost:29092`. Startvoraussetzungen und Overrides stehen im
-[Ingest-README](services/ingest-service/README.md).
+Ingest verwendet Port 8082, Classification lokal Port 8083 und AKHQ
+Port 8080. Hostclients nutzen den Kafka-Listener `localhost:29092`.
+Startvoraussetzungen und Overrides stehen in den
+READMEs für [Ingestion](services/ingest-service/README.md) und
+[Classification](services/classification-service/README.md).
 
 ## Dokumentation
 
@@ -82,10 +83,9 @@ Ingest verwendet Port 8082, AKHQ Port 8080. Hostclients nutzen den Kafka-Listene
 - [Constitution](docs/constitution.md), [Architektur](docs/architecture.md), [Domäne](docs/domain.md)
 - [Contracts](contracts/README.md) und [offene Entscheidungen](docs/open-questions.md)
 - [Importplan](docs/specs/001-csv-import/plan.md) und [Aufgaben](docs/specs/001-csv-import/tasks.md)
-- [Klassifizierungsentwurf](docs/specs/002-rule-based-classification/spec.md)
+- [Klassifizierungs-Spec](docs/specs/002-rule-based-classification/spec.md)
 - [Persistenzentwurf](docs/specs/003-transaction-persistence/spec.md)
 - [Lessons Learned](docs/lessons-learned.md)
 
 Ziel ist ein nachvollziehbarer Demonstrator mit überprüfbaren Backend-Mustern.
-Produktionsreife, garantierte At-least-once-Verarbeitung über die ganze Pipeline,
-Retry/DLQ, Metriken, Tracing und Reporting sind noch nicht nachgewiesen.
+Für die vollständige Verarbeitung bis PostgreSQL ist Spec 003 vorgesehen.

@@ -1,0 +1,205 @@
+package com.yafs.classification.domain.impl;
+
+import com.yafs.classification.domain.PreparedRuleSet;
+import com.yafs.classification.domain.RuleSetCompiler;
+import com.yafs.classification.model.ClassificationConfig;
+import com.yafs.classification.model.ClassificationResult;
+import com.yafs.classification.model.ConfigValidationException;
+import com.yafs.classification.model.ClassificationConfig.Alias;
+import com.yafs.classification.model.ClassificationConfig.Category;
+import com.yafs.classification.model.ClassificationConfig.Rule;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.core.io.ClassPathResource;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.stream.Stream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+
+class RuleSetCompilerTest {
+    private static final Category FALLBACK = new Category("uncategorized", "Nicht kategorisiert", "active");
+    private static final Category SALARY = new Category("salary", "Lohn und Gehalt", "active");
+    private static final Rule SALARY_RULE = new Rule("salary-rule", "salary", 10, null, "gehaltszahlung", "positive");
+
+    private final RuleSetCompiler compiler = new RuleSetCompilerImpl();
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            ALDI SUED                |                         | -41.60   | groceries     | merchant-aldi-sued           | ALDI SÜD
+            ALDI SÜD Filiale 1234    |                         | -41.60   | uncategorized |                              | aldi süd filiale 1234
+            REWE                     | Erstattung              | +7.50    | groceries     | merchant-rewe                | rewe
+            DB Vertrieb GmbH         |                         | -23.00   | transport     | merchant-deutsche-bahn       | Deutsche Bahn
+            McDonald’s               |                         | -12.40   | dining        | merchant-mcdonalds           | McDonald's
+            PayPal                   | Zahlung an Deutsche Bahn| -23.00   | transport     | paypal-deutsche-bahn          | paypal
+            PayPal                   | Zahlung                 | -23.00   | uncategorized |                              | paypal
+                                     | Wohnungsmiete Oktober  | -800.00  | housing       | purpose-wohnungsmiete       |
+                                     | Miete Transporter       | -70.00   | uncategorized |                              |
+                                     | Stromabschlag November  | -64.00   | utilities     | purpose-stromabschlag        |
+                                     | Versicherungsbeitrag Januar | -49.00 | insurance   | purpose-versicherungsbeitrag |
+                                     | Gehaltszahlung Oktober  | +2400.00 | salary        | purpose-gehaltszahlung       |
+                                     | Gehaltszahlung Oktober  | -2400.00 | uncategorized |                              |
+                                     | Umbuchung               | -200.00  | uncategorized |                              |
+            REWE                     | Stromabschlag           | -30.00   | groceries     | merchant-rewe                | rewe
+                                     |                         | 0.00     | uncategorized |                              |
+            """)
+    void classifiesAllDocumentedStarterCases(String name, String purpose, String amount, String categoryId,
+                                             String ruleId, String normalizedName) throws IOException {
+        assertThat(starter().classify(name, purpose, new BigDecimal(amount)))
+                .isEqualTo(new ClassificationResult(categoryId, normalizedName, ruleId));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            ALDI SUED        | aldi süd     | ALDI SÜD
+            DB Vertrieb GmbH | DEUTSCHE BAHN| Deutsche Bahn
+            McDonald’s       | mcdonald's   | McDonald's
+            """)
+    void groupsStarterAliasesWithTheDirectCanonicalName(String alias, String direct, String canonical)
+            throws IOException {
+        PreparedRuleSet rules = starter();
+        ClassificationResult aliased = rules.classify(alias, null, BigDecimal.TEN);
+        assertThat(aliased.merchantNormalized()).isEqualTo(canonical);
+        assertThat(rules.classify(direct, null, BigDecimal.TEN)).isEqualTo(aliased);
+    }
+
+    @Test
+    void choosesOneCanonicalDisplayForEquivalentTargetsRegardlessOfAliasOrder() {
+        var first = new Alias("first", "Merchant A", "Beispiel GmbH");
+        var second = new Alias("second", "Merchant B", "BEISPIEL GMBH");
+        for (List<Alias> aliases : List.of(List.of(first, second), List.of(second, first))) {
+            PreparedRuleSet rules = compiler.compile(new ClassificationConfig(List.of(FALLBACK), List.of(), aliases));
+            for (String name : List.of("Merchant A", "merchant B", "Beispiel GmbH", "BEISPIEL\u00a0GMBH")) {
+                assertThat(rules.classify(name, null, BigDecimal.ONE).merchantNormalized()).isEqualTo("BEISPIEL GMBH");
+            }
+        }
+    }
+
+    @Test
+    void normalizesUnicodeAndResolvesOnlyOneExactAlias() {
+        var firstAlias = new Alias("first", "Cafe\u0301\u0085１", "Café 2");
+        var secondAlias = new Alias("second", "Café 2", "Café 3");
+        var zeroRule = new Rule("zero", "salary", 10, "Ｃａｆｅ́\u202f２", "A.B\u00a0Café", "zero");
+        var rules = compiler.compile(new ClassificationConfig(List.of(FALLBACK, SALARY), List.of(zeroRule),
+                List.of(firstAlias, secondAlias)));
+
+        assertThat(rules.classify("\tＣＡＦÉ\u2003\u2003１\u2028", "BELEG: a.b\u2004cafe\u0301 /", new BigDecimal("-0.00")))
+                .isEqualTo(new ClassificationResult("salary", "Café 2", "zero"));
+        assertThat(rules.classify("Café 2", "a.b café", BigDecimal.ZERO))
+                .isEqualTo(new ClassificationResult("uncategorized", "Café 3", null));
+        assertThat(rules.classify("Café 10", "a.b café", BigDecimal.ZERO))
+                .isEqualTo(new ClassificationResult("uncategorized", "café 10", null));
+        assertThat(rules.classify("Café 1", "axb café", BigDecimal.ZERO).categoryId()).isEqualTo("uncategorized");
+        assertThat(rules.classify("Café 1", "a.b café", BigDecimal.ONE).categoryId()).isEqualTo("uncategorized");
+        assertThat(rules.classify("Café 1", "\u00a0\u0085", BigDecimal.ZERO).categoryId()).isEqualTo("uncategorized");
+    }
+
+    @Test
+    void checksUnicodeWordBoundariesOnBothSidesOfPurposePhrase() {
+        PreparedRuleSet rules = compiler.compile(config(SALARY_RULE));
+
+        for (String purpose : List.of("vorGehaltszahlung", "gehaltszahlung2", "gehaltszahlung_",
+                "äGehaltszahlung", "gehaltszahlungé", "𐐀Gehaltszahlung", "gehaltszahlung𐐀",
+                "gehaltszahlung\u0903")) {
+            assertThat(rules.classify(null, purpose, BigDecimal.ONE).categoryId())
+                    .as("purpose %s", purpose)
+                    .isEqualTo("uncategorized");
+        }
+        assertThat(rules.classify(null, "(Gehaltszahlung), Juni", BigDecimal.ONE))
+                .isEqualTo(new ClassificationResult("salary", null, "salary-rule"));
+    }
+
+    @Test
+    void canonicalExportIsImmutableOrderIndependentAndReloadable() throws Exception {
+        PreparedRuleSet initial = starter();
+        ClassificationConfig config = initial.config();
+        assertThat(config.categories()).hasSize(9);
+        assertThat(config.rules()).hasSize(17);
+        assertThat(config.aliases()).hasSize(3);
+
+        var categories = new ArrayList<>(config.categories());
+        var rules = new ArrayList<>(config.rules());
+        var aliases = new ArrayList<>(config.aliases());
+        Collections.reverse(categories);
+        Collections.reverse(rules);
+        Collections.reverse(aliases);
+        PreparedRuleSet reordered = compiler.compile(new ClassificationConfig(categories, rules, aliases));
+        categories.clear();
+        rules.clear();
+        aliases.clear();
+        assertThat(reordered.config()).isEqualTo(config);
+        assertThat(reordered.canonicalJson()).isEqualTo(initial.canonicalJson());
+        assertThat(reordered.version()).isEqualTo(initial.version());
+        byte[] export = initial.canonicalJson();
+        assertThat(compiler.read(new ByteArrayInputStream(export)).version()).isEqualTo(initial.version());
+        assertThat(initial.version()).isEqualTo(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(export)));
+        export[0] = 0;
+        assertThat(initial.canonicalJson()[0]).isEqualTo((byte) '{');
+        assertThatExceptionOfType(UnsupportedOperationException.class).isThrownBy(config.rules()::clear);
+    }
+
+    @ParameterizedTest
+    @MethodSource("conflictingConfigurations")
+    void rejectsConflictingConfigurations(ClassificationConfig config) {
+        assertThatExceptionOfType(ConfigValidationException.class).isThrownBy(() -> compiler.compile(config))
+                .satisfies(error -> assertThat(error.conflict()).isTrue());
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidConfigurations")
+    void rejectsInvalidConfigurations(ClassificationConfig config) {
+        assertThatExceptionOfType(ConfigValidationException.class).isThrownBy(() -> compiler.compile(config))
+                .satisfies(error -> assertThat(error.conflict()).isFalse());
+    }
+
+    private static Stream<ClassificationConfig> conflictingConfigurations() {
+        return Stream.of(
+                new ClassificationConfig(List.of(FALLBACK, FALLBACK), List.of(), List.of()),
+                new ClassificationConfig(List.of(SALARY), List.of(), List.of()),
+                new ClassificationConfig(List.of(FALLBACK, new Category("salary", "Lohn", "retired")),
+                        List.of(SALARY_RULE), List.of()),
+                new ClassificationConfig(List.of(FALLBACK), List.of(SALARY_RULE), List.of()),
+                config(SALARY_RULE, SALARY_RULE),
+                config(SALARY_RULE, new Rule("duplicate-priority", "salary", 10, "Firma", null, null)),
+                new ClassificationConfig(List.of(FALLBACK), List.of(),
+                        List.of(new Alias("one", "Ａ\u00a0B", "Firma"), new Alias("two", "a b", "Firma 2"))),
+                new ClassificationConfig(List.of(FALLBACK), List.of(),
+                        List.of(new Alias("same", "a", "Firma"), new Alias("same", "b", "Firma 2"))));
+    }
+
+    private static Stream<ClassificationConfig> invalidConfigurations() {
+        return Stream.of(
+                new ClassificationConfig(List.of(FALLBACK), null, List.of()),
+                new ClassificationConfig(List.of(FALLBACK, new Category("salary", " ", "active")), List.of(), List.of()),
+                new ClassificationConfig(List.of(FALLBACK, new Category("salary", "Lohn", "invalid")), List.of(), List.of()),
+                config(new Rule("case", "salary", 10, null, null, "positive")),
+                config(new Rule("case", "salary", 10, null, "\u00a0\u0085 ", "positive")),
+                config(new Rule("case", "salary", 10, " ", "gehaltszahlung", "positive")),
+                config(new Rule("case", "salary", 0, "Firma", null, null)),
+                config(new Rule("case", "salary", null, "Firma", null, null)),
+                config(new Rule("case", "salary", 10, "Firma", null, "crosswise")),
+                config(new Rule("UPPER", "salary", 10, "Firma", null, null)),
+                new ClassificationConfig(List.of(FALLBACK), List.of(),
+                        List.of(new Alias("blank", "Firma", "\u00a0 "))));
+    }
+
+    private static ClassificationConfig config(Rule... rules) {
+        return new ClassificationConfig(List.of(FALLBACK, SALARY), List.of(rules), List.of());
+    }
+
+    private PreparedRuleSet starter() throws IOException {
+        try (var input = new ClassPathResource("classification-default.json").getInputStream()) {
+            return compiler.read(input);
+        }
+    }
+}

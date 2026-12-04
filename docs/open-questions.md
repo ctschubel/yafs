@@ -37,14 +37,34 @@ Der Nutzer hat bei der SDD-Aufnahme bestätigt:
     und unversuchte Events. Der Aufrufer darf dieselbe Datei erneut senden
     (Q-04). Details stehen in den [Importregeln](decisions/0003-import-validation-and-acknowledgement.md).
 
+Für [Spec 002](specs/002-rule-based-classification/spec.md) ist außerdem
+bestätigt, dass Classification jede Raw-Lieferung verarbeitet, dauerhaft
+ungültige Events in die DLQ leitet und beim Neustart den zum Speicheradapter
+passenden Regelstand lädt. Die [Dublettenbehandlung](decisions/0005-deduplication-in-persistence.md)
+liegt bei Persistence.
+
+- **Q-07 – Startkatalog für Spec 002 geklärt.** Neun Kategorien und 17
+  [Startregeln](specs/002-rule-based-classification/starter-rules.md) sind
+  bestätigt. Der [Enriched-Vertrag](../contracts/events/enriched-transaction.md)
+  beschreibt Regel-ID und Konfigurationsversion.
+- **Q-08 – für Spec 002 geklärt.** Jede Buchung wird ausschließlich mit
+  ihren eigenen Feldern und dem aktiven Regelstand klassifiziert.
+- **Q-10 – Startposition und Fehlerverhalten für Classification geklärt.**
+  Die Consumer-Gruppe nutzt den gültigen bestätigten Offset oder den
+  ältesten verfügbaren Offset. Ein endgültiger Verarbeitungsfehler
+  beendet den Dienst und lässt den Batch unbestätigt. Dauerhaft ungültige
+  Eingaben gelangen mit Originaleintrag und Fehler in die DLQ.
+  Der lokale Wiederanlauf ist manuell. [ADR 0008](decisions/0008-classification-batch-failure.md)
+- **Q-12 – für Spec 002 geklärt.** Die lokale Admin-API stellt CRUD über
+  Loopback bereit. Der [HTTP-Vertrag](../contracts/http/classification-admin.openapi.yaml)
+  beschreibt Ressourcen und Änderungsregeln.
+
 ## Für nachgelagerte Features klären
 
 | ID | Frage | Betroffener Entwurf |
 | --- | --- | --- |
-| Q-07 | Welche Kategorien, Händlerregeln, Prioritäten und Fallbacks gelten? Wie werden Regelversion und erneute Anreicherung nachvollziehbar? | Spec 002, EnrichedTransaction. |
-| Q-08 | Gehört die Erkennung wiederkehrender Zahlungen ins erste lauffähige Inkrement? Falls ja: welche Historie, Intervalle und Toleranzen? | Spec 002, erforderlicher Zustand und Konto-Partitionierung. |
 | Q-09 | Wie werden der beschlossene Buchungsschlüssel, Betragspräzision, Migrationen und Korrekturregeln in PostgreSQL umgesetzt? Wann wird ein Kafka-Offset bestätigt? | Spec 003, Datenmodell, Consumer-Idempotenz. |
-| Q-10 | Welche Fehler werden wiederholt, angehalten oder dauerhaft zur Bearbeitung abgelegt? | Consumer-Fehlerstrategie und gegebenenfalls DLQ-Verträge. Die frühere pauschale Retry/DLQ-Tabelle ist keine implementierte Garantie. |
+| Q-10 | Wo beginnt der Persistence-Consumer ohne bestätigten Offset? Welche Retry- und Wiederanlaufregeln braucht er? | Spec 003. |
 
 ## Für später
 

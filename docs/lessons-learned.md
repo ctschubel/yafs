@@ -65,6 +65,30 @@ sind offen, sofern nicht ausdrücklich anders angegeben.
 - **Nachweis:** JVM-Import mit Kafka und Schema Registry nach der
   [Konfigurationsänderung](../services/ingest-service/src/main/resources/application.properties).
 
+## LL-06: Avro-Contract-Klassen für Classification gezielt freigeben
+
+- **Kontext:** Classification verarbeitet generierte Avro-Records mit
+  Avro 1.12.2 und dem Confluent-Serializer außerhalb von Quarkus.
+- **Beobachtung:** Der Serializer verweigerte die Klassenzuordnung
+  für die generierten Records aus `yafs.events`.
+- **Ursache:** Die Avro-Klassenprüfung behandelte diese Klassen
+  ohne explizite Freigabe als unvertrauenswürdig.
+- **Konsequenz:** Die beim Dienst verwendeten Contract-Klassen einzeln
+  in der Avro-Konfiguration freigeben.
+- **Nachweis:** [Serialisierungs- und Batch-Tests](../services/classification-service/src/test/java/com/yafs/classification/repository/impl/ClassificationBatchTest.java).
+
+## LL-07: Beim Stoppen auf das Schließen des Kafka-Consumers warten
+
+- **Kontext:** Lokaler Neustart des paketierten Classification-Dienstes.
+- **Beobachtung:** Nach SIGTERM wartete die Consumer-Gruppe 45 Sekunden
+  auf das Timeout des vorherigen Members, bevor der neue Dienst weiterlas.
+- **Ursache:** Der JVM-Shutdown konnte beendet sein, bevor die
+  Kafka-Verarbeitung ihre Clients geschlossen hatte.
+- **Konsequenz:** Beim Schließen des Kontexts setzt der Spring-Lifecycle-Bean
+  ein Stoppsignal und wartet begrenzt auf das Schließen der Kafka-Clients.
+- **Nachweis:** Wiederanlauf im [Broker-Test](specs/002-rule-based-classification/tasks.md)
+  und [Consumer-Lifecycle](../services/classification-service/src/main/java/com/yafs/classification/config/KafkaConsumerLifecycle.java).
+
 Neue Einträge enthalten Kontext, Beobachtung, nachgewiesene Ursache,
 konkrete Gegenmaßnahme und einen Nachweis. Nach einer Korrektur Test/Änderung
 verlinken und den Stand aktualisieren. Reine Vermutungen ins Fragenregister

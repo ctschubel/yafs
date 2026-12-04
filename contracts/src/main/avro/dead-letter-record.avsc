@@ -1,0 +1,58 @@
+{
+  "type": "record",
+  "name": "DeadLetterRecord",
+  "namespace": "yafs.events",
+  "doc": "A Kafka input record that a consumer cannot process permanently.",
+  "fields": [
+    {
+      "name": "original",
+      "type": {
+        "type": "record",
+        "name": "DeadLetterOriginal",
+        "fields": [
+          {"name": "key", "type": ["null", "bytes"], "default": null},
+          {"name": "payload", "type": ["null", "bytes"], "default": null},
+          {
+            "name": "headers",
+            "type": {
+              "type": "array",
+              "items": {
+                "type": "record",
+                "name": "DeadLetterHeader",
+                "fields": [
+                  {"name": "name", "type": "string"},
+                  {"name": "value", "type": ["null", "bytes"], "default": null}
+                ]
+              }
+            },
+            "default": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "source",
+      "type": {
+        "type": "record",
+        "name": "DeadLetterSource",
+        "fields": [
+          {"name": "topic", "type": "string"},
+          {"name": "partition", "type": "int"},
+          {"name": "offset", "type": "long"}
+        ]
+      }
+    },
+    {"name": "consumerGroup", "type": "string"},
+    {
+      "name": "error",
+      "type": {
+        "type": "record",
+        "name": "DeadLetterError",
+        "fields": [
+          {"name": "code", "type": "string"},
+          {"name": "description", "type": "string"}
+        ]
+      }
+    }
+  ]
+}
