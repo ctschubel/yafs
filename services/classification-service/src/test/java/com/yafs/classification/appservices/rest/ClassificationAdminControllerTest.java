@@ -3,7 +3,7 @@ package com.yafs.classification.appservices.rest;
 import com.yafs.classification.domain.impl.RuleSetCompilerImpl;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yafs.classification.model.ClassificationConfig;
-import com.yafs.classification.model.ClassificationConfig.Category;
+import com.yafs.classification.model.Category;
 import com.yafs.classification.repository.impl.InMemoryRuleSetStore;
 import com.yafs.classification.domain.PreparedRuleSet;
 import com.yafs.classification.domain.RuleSetCompiler;

@@ -1,7 +1,7 @@
 package com.yafs.classification.repository.impl;
 
 import com.yafs.classification.domain.PreparedRuleSet;
-import com.yafs.classification.model.ClassificationConfig.Category;
+import com.yafs.classification.model.Category;
 import com.yafs.classification.model.ConfigValidationException;
 import com.yafs.classification.repository.RuleSetStore;
 

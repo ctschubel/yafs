@@ -5,8 +5,8 @@ import com.yafs.classification.domain.RuleSetCompiler;
 import com.yafs.classification.domain.impl.RuleSetCompilerImpl;
 import com.yafs.classification.model.ClassificationConfig;
 import com.yafs.classification.model.ConfigValidationException;
-import com.yafs.classification.model.ClassificationConfig.Category;
-import com.yafs.classification.model.ClassificationConfig.Rule;
+import com.yafs.classification.model.Category;
+import com.yafs.classification.model.Rule;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;

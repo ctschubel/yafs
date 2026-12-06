@@ -7,7 +7,7 @@ import com.yafs.classification.model.ClassificationConfig;
 import com.yafs.classification.model.ConfigValidationException;
 import com.yafs.classification.repository.RuleSetStore;
 import com.yafs.classification.repository.impl.InMemoryRuleSetStore;
-import com.yafs.classification.model.ClassificationConfig.Category;
+import com.yafs.classification.model.Category;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
