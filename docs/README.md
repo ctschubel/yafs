@@ -41,7 +41,7 @@ einschließlich der noch nicht committeten Änderungen.
 | --- | --- |
 | [001 CSV-Import](specs/001-csv-import/spec.md) | Ingestion implementiert und lokal bis Kafka geprüft. |
 | [002 Klassifizierung](specs/002-rule-based-classification/spec.md) | Implementierung mit [Plan](specs/002-rule-based-classification/plan.md) und [Prüfnachweisen](specs/002-rule-based-classification/tasks.md). |
-| [003 Persistenz](specs/003-transaction-persistence/spec.md) | Fachlicher Entwurf aus dem vorhandenen Zielbild; noch keine Implementierung. |
+| [003 Persistenz](specs/003-transaction-persistence/spec.md) | Fachlicher Entwurf mit [Aufgaben](specs/003-transaction-persistence/tasks.md). |
 | [004 Neuklassifizierung](specs/004-transaction-reclassification/spec.md) | Entwurf für die gezielte Neuklassifizierung gespeicherter Buchungen nach Spec 002 und 003. |
 
 Beim Import dokumentieren [Plan](specs/001-csv-import/plan.md) und

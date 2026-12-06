@@ -55,6 +55,9 @@ liegt bei Persistence.
   beendet den Dienst und lässt den Batch unbestätigt. Dauerhaft ungültige
   Eingaben gelangen mit Originaleintrag und Fehler in die DLQ.
   Der lokale Wiederanlauf ist manuell. [ADR 0008](decisions/0008-classification-batch-failure.md)
+- **Q-10 – für Spec 003 geklärt.** Startposition, Wiederholungen und DLQ
+  sind in der [Kafka-Verarbeitung](specs/003-transaction-persistence/spec.md#kafka-verarbeitung)
+  festgelegt.
 - **Q-12 – für Spec 002 geklärt.** Die lokale Admin-API stellt CRUD über
   Loopback bereit. Der [HTTP-Vertrag](../contracts/http/classification-admin.openapi.yaml)
   beschreibt Ressourcen und Änderungsregeln.
@@ -63,8 +66,7 @@ liegt bei Persistence.
 
 | ID | Frage | Betroffener Entwurf |
 | --- | --- | --- |
-| Q-09 | Wie werden der beschlossene Buchungsschlüssel, Betragspräzision, Migrationen und Korrekturregeln in PostgreSQL umgesetzt? Wann wird ein Kafka-Offset bestätigt? | Spec 003, Datenmodell, Consumer-Idempotenz. |
-| Q-10 | Wo beginnt der Persistence-Consumer ohne bestätigten Offset? Welche Retry- und Wiederanlaufregeln braucht er? | Spec 003. |
+| Q-09 | Wie werden der beschlossene Buchungsschlüssel und die Betragspräzision im PostgreSQL-Schema umgesetzt? Flyway für die Migration beim Anwendungsstart ist festgelegt. | Spec 003, Datenmodell und Migrationen. |
 
 ## Für später
 
