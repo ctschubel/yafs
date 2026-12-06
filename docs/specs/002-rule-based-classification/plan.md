@@ -51,6 +51,11 @@ mehrdeutigen Eingaben als eigene Prüffälle festhalten.
   andere Startdatei. Der In-Memory-Adapter wird bei jedem Start daraus
   initialisiert. Eine dafür benötigte ungültige oder nicht lesbare Datei
   führt zu einem Startfehler.
+- `yafs.classification.store` wählt den Speicheradapter. Fehlt die
+  Property oder steht sie auf `memory`, registriert Spring den
+  In-Memory-Store. Für einen anders ausgewählten
+  Adapter lässt Spring diese Bean-Methode samt Laden der Startdatei aus.
+  Der Regelcompiler steht jedem Adapter zur Verfügung.
 - Das gemeinsame Speicherinterface bietet zwei Operationen. Die erste
   liefert den aktiven vorbereiteten Stand aus der lokalen Referenz, die
   zweite ersetzt ihn atomar, wenn der erwartete Stand noch aktiv ist.

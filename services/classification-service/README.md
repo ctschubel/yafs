@@ -30,6 +30,7 @@ Die Werte sind über Spring-Konfiguration änderbar.
 | `yafs.classification.kafka.raw-topic` | Eingangs-Topic. |
 | `yafs.classification.kafka.enriched-topic` | Ausgabe-Topic. |
 | `yafs.classification.kafka.dead-letter-topic` | Fehler-Topic. |
+| `yafs.classification.store` | Regelspeicher. Der Standard `memory` ist der derzeit verfügbare Adapter. |
 | `yafs.classification.config-file` | Optionale Startdatei. Alternativ `YAFS_CLASSIFICATION_CONFIG_FILE` setzen. |
 
 ## OpenAPI und Swagger UI

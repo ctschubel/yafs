@@ -6,6 +6,7 @@ import com.yafs.classification.domain.impl.RuleSetCompilerImpl;
 import com.yafs.classification.model.ClassificationConfig;
 import com.yafs.classification.model.ConfigValidationException;
 import com.yafs.classification.repository.RuleSetStore;
+import com.yafs.classification.repository.impl.InMemoryRuleSetStore;
 import com.yafs.classification.model.ClassificationConfig.Category;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -41,12 +42,29 @@ class RuleSetConfigurationTest {
         });
     }
 
+    /** Verifies that an alternative store can start without reading the in-memory startup file. */
+    @Test
+    void usesTheSelectedStoreWithoutLoadingTheInMemoryFile() {
+        PreparedRuleSet snapshot = compiler.compile(new ClassificationConfig(List.of(FALLBACK), List.of(), List.of()));
+        RuleSetStore suppliedStore = new InMemoryRuleSetStore(snapshot);
+        Path missingFile = configDirectory.resolve("missing.json");
+
+        contextRunner.withPropertyValues("yafs.classification.store=postgres",
+                        "yafs.classification.config-file=" + missingFile)
+                .withBean("suppliedRuleSetStore", RuleSetStore.class, () -> suppliedStore)
+                .run(context -> {
+                    assertThat(context).hasSingleBean(RuleSetStore.class).hasSingleBean(RuleSetCompiler.class);
+                    assertThat(context.getBean(RuleSetStore.class)).isSameAs(suppliedStore);
+                });
+    }
+
     /** Verifies that a new application context reloads the configured startup file. */
     @Test
     void reloadsTheConfiguredFileOnRestart() throws IOException {
         PreparedRuleSet config = compiler.compile(new ClassificationConfig(List.of(FALLBACK), List.of(), List.of()));
         Path file = Files.write(configDirectory.resolve("rules.json"), config.canonicalJson());
-        var overridden = contextRunner.withPropertyValues("YAFS_CLASSIFICATION_CONFIG_FILE=" + file);
+        var overridden = contextRunner.withPropertyValues("yafs.classification.store=memory",
+                "YAFS_CLASSIFICATION_CONFIG_FILE=" + file);
 
         overridden.run(context -> {
             var store = context.getBean(RuleSetStore.class);
