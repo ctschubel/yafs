@@ -6,6 +6,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectReader;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.yafs.classification.model.AdminErrorResponse;
+import com.yafs.classification.model.ClassificationAdminRequests.AliasValues;
+import com.yafs.classification.model.ClassificationAdminRequests.CategoryValues;
+import com.yafs.classification.model.ClassificationAdminRequests.CreateCategory;
+import com.yafs.classification.model.ClassificationAdminRequests.RuleValues;
 import com.yafs.classification.model.ClassificationConfig;
 import com.yafs.classification.model.ClassificationConfig.Alias;
 import com.yafs.classification.model.ClassificationConfig.Category;
@@ -14,6 +18,17 @@ import com.yafs.classification.model.ConfigValidationException;
 import com.yafs.classification.domain.PreparedRuleSet;
 import com.yafs.classification.domain.RuleSetCompiler;
 import com.yafs.classification.repository.RuleSetStore;
+import io.swagger.v3.oas.annotations.OpenAPIDefinition;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.info.Info;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -31,6 +46,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
@@ -38,15 +57,23 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
+import static com.yafs.classification.model.ClassificationAdminRequests.RESOURCE_ID;
+
 /**
  * Serves the local classification administration API. Writes validate and replace a full rule snapshot
  * using the supplied {@code If-Match} version.
  */
+@OpenAPIDefinition(info = @Info(title = "YAFS Classification Admin API", version = "0.1.0",
+        description = "Manages the active configuration of a Classification instance. Successful writes "
+                + "validate and activate the full rule set. Use its ETag as If-Match for the next write."))
+@Tag(name = "Classification Admin")
 @RestController
 @RequestMapping(path = ClassificationAdminController.PATH, produces = MediaType.APPLICATION_JSON_VALUE)
 public class ClassificationAdminController {
     /** Base path for administration requests and resource locations. */
     static final String PATH = "/api/v1/admin/classification";
+    private static final String VERSION_PATTERN = "^\"[0-9a-f]{64}\"$";
+    private static final String VERSION_DESCRIPTION = "Strong ETag of the complete rule set.";
     private static final Pattern ETAG = Pattern.compile("\"[0-9a-f]{64}\"");
     private static final ObjectReader JSON = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
@@ -81,6 +108,12 @@ public class ClassificationAdminController {
      *
      * @return canonical JSON and its version as a strong ETag
      */
+    @Operation(operationId = "getClassificationConfig", summary = "Export the active rule set")
+    @ApiResponse(responseCode = "200", description = "Current resource representation.",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = ClassificationConfig.class)),
+            headers = @Header(name = HttpHeaders.ETAG, description = VERSION_DESCRIPTION,
+                    schema = @Schema(type = "string", pattern = VERSION_PATTERN)))
     @GetMapping("/config")
     public ResponseEntity<byte[]> exportConfig() {
         PreparedRuleSet current = store.current();
@@ -92,6 +125,11 @@ public class ClassificationAdminController {
      *
      * @return the categories and the current configuration ETag
      */
+    @Operation(operationId = "listClassificationCategories", summary = "List active and retired categories")
+    @ApiResponse(responseCode = "200", description = "Current resource representation.",
+            useReturnTypeSchema = true,
+            headers = @Header(name = HttpHeaders.ETAG, description = VERSION_DESCRIPTION,
+                    schema = @Schema(type = "string", pattern = VERSION_PATTERN)))
     @GetMapping("/categories")
     public ResponseEntity<List<Category>> listCategories() {
         return list(CATEGORIES);
@@ -103,8 +141,15 @@ public class ClassificationAdminController {
      * @param id the category ID
      * @return the category and its configuration ETag
      */
+    @Operation(operationId = "getClassificationCategory", summary = "Read a category")
+    @ResourceNotFound
+    @ApiResponse(responseCode = "200", description = "Current resource representation.",
+            useReturnTypeSchema = true,
+            headers = @Header(name = HttpHeaders.ETAG, description = VERSION_DESCRIPTION,
+                    schema = @Schema(type = "string", pattern = VERSION_PATTERN)))
     @GetMapping("/categories/{id}")
-    public ResponseEntity<Category> getCategory(@PathVariable("id") String id) {
+    public ResponseEntity<Category> getCategory(
+            @Parameter(schema = @Schema(pattern = RESOURCE_ID)) @PathVariable("id") String id) {
         return get(CATEGORIES, id);
     }
 
@@ -115,8 +160,23 @@ public class ClassificationAdminController {
      * @param body JSON object containing the category ID and display name
      * @return the new category with its location and the new configuration ETag
      */
+    @Operation(operationId = "createClassificationCategory", summary = "Create an active category",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = CreateCategory.class))))
+    @VersionedWrite
+    @CatalogConflict
+    @ApiResponse(responseCode = "201", description = "Resource created.", useReturnTypeSchema = true,
+            headers = {
+                @Header(name = HttpHeaders.ETAG, description = VERSION_DESCRIPTION,
+                        schema = @Schema(type = "string", pattern = VERSION_PATTERN)),
+                @Header(name = HttpHeaders.LOCATION, description = "Path to the created resource.",
+                        schema = @Schema(type = "string"))
+            })
     @PostMapping(path = "/categories", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<Category> createCategory(@RequestHeader HttpHeaders headers, @RequestBody byte[] body) {
+    public ResponseEntity<Category> createCategory(
+            @Parameter(hidden = true) @RequestHeader HttpHeaders headers,
+            @RequestBody byte[] body) {
         PreparedRuleSet current = expected(headers);
         JsonNode payload = jsonObject(body);
         return create(current, CATEGORIES, new Category(text(payload, "id"), text(payload, "displayName"), "active"));
@@ -130,9 +190,22 @@ public class ClassificationAdminController {
      * @param body JSON object containing the new display name
      * @return the updated category and the new configuration ETag
      */
+    @Operation(operationId = "updateClassificationCategory", summary = "Update a category display name",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = CategoryValues.class))))
+    @VersionedWrite
+    @ResourceNotFound
+    @CatalogConflict
+    @ApiResponse(responseCode = "200", description = "Current resource representation.",
+            useReturnTypeSchema = true,
+            headers = @Header(name = HttpHeaders.ETAG, description = VERSION_DESCRIPTION,
+                    schema = @Schema(type = "string", pattern = VERSION_PATTERN)))
     @PutMapping(path = "/categories/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<Category> updateCategory(@RequestHeader HttpHeaders headers, @PathVariable("id") String id,
-                                            @RequestBody byte[] body) {
+    public ResponseEntity<Category> updateCategory(
+            @Parameter(hidden = true) @RequestHeader HttpHeaders headers,
+            @Parameter(schema = @Schema(pattern = RESOURCE_ID)) @PathVariable("id") String id,
+            @RequestBody byte[] body) {
         return update(expected(headers), CATEGORIES, id,
                 old -> new Category(id, text(jsonObject(body), "displayName"), old.status())).ok();
     }
@@ -145,8 +218,17 @@ public class ClassificationAdminController {
      * @param id the category ID
      * @return an empty success response with the updated configuration ETag
      */
+    @Operation(operationId = "deleteClassificationCategory", summary = "Retire a category and retain its ID")
+    @VersionedWrite
+    @ResourceNotFound
+    @CatalogConflict
+    @ApiResponse(responseCode = "204", description = "Change applied.", content = @Content,
+            headers = @Header(name = HttpHeaders.ETAG, description = VERSION_DESCRIPTION,
+                    schema = @Schema(type = "string", pattern = VERSION_PATTERN)))
     @DeleteMapping("/categories/{id}")
-    public ResponseEntity<Void> retireCategory(@RequestHeader HttpHeaders headers, @PathVariable("id") String id) {
+    public ResponseEntity<Void> retireCategory(
+            @Parameter(hidden = true) @RequestHeader HttpHeaders headers,
+            @Parameter(schema = @Schema(pattern = RESOURCE_ID)) @PathVariable("id") String id) {
         Edit<Category> edit = update(expected(headers), CATEGORIES, id,
                 old -> new Category(id, old.displayName(), "retired"));
         return ResponseEntity.noContent().eTag(edit.version()).build();
@@ -157,6 +239,11 @@ public class ClassificationAdminController {
      *
      * @return the rules and the current configuration ETag
      */
+    @Operation(operationId = "listClassificationRules", summary = "List classification rules")
+    @ApiResponse(responseCode = "200", description = "Current resource representation.",
+            useReturnTypeSchema = true,
+            headers = @Header(name = HttpHeaders.ETAG, description = VERSION_DESCRIPTION,
+                    schema = @Schema(type = "string", pattern = VERSION_PATTERN)))
     @GetMapping("/rules")
     public ResponseEntity<List<Rule>> listRules() {
         return list(RULES);
@@ -168,8 +255,15 @@ public class ClassificationAdminController {
      * @param id the rule ID
      * @return the rule and its configuration ETag
      */
+    @Operation(operationId = "getClassificationRule", summary = "Read a classification rule")
+    @ResourceNotFound
+    @ApiResponse(responseCode = "200", description = "Current resource representation.",
+            useReturnTypeSchema = true,
+            headers = @Header(name = HttpHeaders.ETAG, description = VERSION_DESCRIPTION,
+                    schema = @Schema(type = "string", pattern = VERSION_PATTERN)))
     @GetMapping("/rules/{id}")
-    public ResponseEntity<Rule> getRule(@PathVariable("id") String id) {
+    public ResponseEntity<Rule> getRule(
+            @Parameter(schema = @Schema(pattern = RESOURCE_ID)) @PathVariable("id") String id) {
         return get(RULES, id);
     }
 
@@ -180,8 +274,23 @@ public class ClassificationAdminController {
      * @param body JSON object containing the rule ID and rule definition
      * @return the created rule with its location and the new configuration ETag
      */
+    @Operation(operationId = "createClassificationRule", summary = "Create a classification rule",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = Rule.class))))
+    @VersionedWrite
+    @CatalogConflict
+    @ApiResponse(responseCode = "201", description = "Resource created.", useReturnTypeSchema = true,
+            headers = {
+                @Header(name = HttpHeaders.ETAG, description = VERSION_DESCRIPTION,
+                        schema = @Schema(type = "string", pattern = VERSION_PATTERN)),
+                @Header(name = HttpHeaders.LOCATION, description = "Path to the created resource.",
+                        schema = @Schema(type = "string"))
+            })
     @PostMapping(path = "/rules", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<Rule> createRule(@RequestHeader HttpHeaders headers, @RequestBody byte[] body) {
+    public ResponseEntity<Rule> createRule(
+            @Parameter(hidden = true) @RequestHeader HttpHeaders headers,
+            @RequestBody byte[] body) {
         PreparedRuleSet current = expected(headers);
         JsonNode payload = jsonObject(body);
         return create(current, RULES, rule(text(payload, "id"), payload));
@@ -195,9 +304,22 @@ public class ClassificationAdminController {
      * @param body JSON object containing the replacement rule definition
      * @return the updated rule and the new configuration ETag
      */
+    @Operation(operationId = "updateClassificationRule", summary = "Replace a classification rule",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = RuleValues.class))))
+    @VersionedWrite
+    @ResourceNotFound
+    @CatalogConflict
+    @ApiResponse(responseCode = "200", description = "Current resource representation.",
+            useReturnTypeSchema = true,
+            headers = @Header(name = HttpHeaders.ETAG, description = VERSION_DESCRIPTION,
+                    schema = @Schema(type = "string", pattern = VERSION_PATTERN)))
     @PutMapping(path = "/rules/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<Rule> updateRule(@RequestHeader HttpHeaders headers, @PathVariable("id") String id,
-                                    @RequestBody byte[] body) {
+    public ResponseEntity<Rule> updateRule(
+            @Parameter(hidden = true) @RequestHeader HttpHeaders headers,
+            @Parameter(schema = @Schema(pattern = RESOURCE_ID)) @PathVariable("id") String id,
+            @RequestBody byte[] body) {
         return update(expected(headers), RULES, id, old -> rule(id, jsonObject(body))).ok();
     }
 
@@ -208,8 +330,16 @@ public class ClassificationAdminController {
      * @param id the rule ID
      * @return an empty success response with the updated configuration ETag
      */
+    @Operation(operationId = "deleteClassificationRule", summary = "Delete a classification rule")
+    @VersionedWrite
+    @ResourceNotFound
+    @ApiResponse(responseCode = "204", description = "Change applied.", content = @Content,
+            headers = @Header(name = HttpHeaders.ETAG, description = VERSION_DESCRIPTION,
+                    schema = @Schema(type = "string", pattern = VERSION_PATTERN)))
     @DeleteMapping("/rules/{id}")
-    public ResponseEntity<Void> deleteRule(@RequestHeader HttpHeaders headers, @PathVariable("id") String id) {
+    public ResponseEntity<Void> deleteRule(
+            @Parameter(hidden = true) @RequestHeader HttpHeaders headers,
+            @Parameter(schema = @Schema(pattern = RESOURCE_ID)) @PathVariable("id") String id) {
         return delete(expected(headers), RULES, id);
     }
 
@@ -218,6 +348,11 @@ public class ClassificationAdminController {
      *
      * @return the aliases and the current configuration ETag
      */
+    @Operation(operationId = "listClassificationAliases", summary = "List counterparty aliases")
+    @ApiResponse(responseCode = "200", description = "Current resource representation.",
+            useReturnTypeSchema = true,
+            headers = @Header(name = HttpHeaders.ETAG, description = VERSION_DESCRIPTION,
+                    schema = @Schema(type = "string", pattern = VERSION_PATTERN)))
     @GetMapping("/aliases")
     public ResponseEntity<List<Alias>> listAliases() {
         return list(ALIASES);
@@ -229,8 +364,15 @@ public class ClassificationAdminController {
      * @param id the alias ID
      * @return the alias and its configuration ETag
      */
+    @Operation(operationId = "getClassificationAlias", summary = "Read a counterparty alias")
+    @ResourceNotFound
+    @ApiResponse(responseCode = "200", description = "Current resource representation.",
+            useReturnTypeSchema = true,
+            headers = @Header(name = HttpHeaders.ETAG, description = VERSION_DESCRIPTION,
+                    schema = @Schema(type = "string", pattern = VERSION_PATTERN)))
     @GetMapping("/aliases/{id}")
-    public ResponseEntity<Alias> getAlias(@PathVariable("id") String id) {
+    public ResponseEntity<Alias> getAlias(
+            @Parameter(schema = @Schema(pattern = RESOURCE_ID)) @PathVariable("id") String id) {
         return get(ALIASES, id);
     }
 
@@ -241,8 +383,23 @@ public class ClassificationAdminController {
      * @param body JSON object containing the alias ID, name, and canonical name
      * @return the created alias with its location and the new configuration ETag
      */
+    @Operation(operationId = "createClassificationAlias", summary = "Create a counterparty alias",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = Alias.class))))
+    @VersionedWrite
+    @CatalogConflict
+    @ApiResponse(responseCode = "201", description = "Resource created.", useReturnTypeSchema = true,
+            headers = {
+                @Header(name = HttpHeaders.ETAG, description = VERSION_DESCRIPTION,
+                        schema = @Schema(type = "string", pattern = VERSION_PATTERN)),
+                @Header(name = HttpHeaders.LOCATION, description = "Path to the created resource.",
+                        schema = @Schema(type = "string"))
+            })
     @PostMapping(path = "/aliases", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<Alias> createAlias(@RequestHeader HttpHeaders headers, @RequestBody byte[] body) {
+    public ResponseEntity<Alias> createAlias(
+            @Parameter(hidden = true) @RequestHeader HttpHeaders headers,
+            @RequestBody byte[] body) {
         PreparedRuleSet current = expected(headers);
         JsonNode payload = jsonObject(body);
         return create(current, ALIASES, alias(text(payload, "id"), payload));
@@ -256,9 +413,22 @@ public class ClassificationAdminController {
      * @param body JSON object containing the replacement name and canonical name
      * @return the updated alias and the new configuration ETag
      */
+    @Operation(operationId = "updateClassificationAlias", summary = "Replace a counterparty alias",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = AliasValues.class))))
+    @VersionedWrite
+    @ResourceNotFound
+    @CatalogConflict
+    @ApiResponse(responseCode = "200", description = "Current resource representation.",
+            useReturnTypeSchema = true,
+            headers = @Header(name = HttpHeaders.ETAG, description = VERSION_DESCRIPTION,
+                    schema = @Schema(type = "string", pattern = VERSION_PATTERN)))
     @PutMapping(path = "/aliases/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<Alias> updateAlias(@RequestHeader HttpHeaders headers, @PathVariable("id") String id,
-                                     @RequestBody byte[] body) {
+    public ResponseEntity<Alias> updateAlias(
+            @Parameter(hidden = true) @RequestHeader HttpHeaders headers,
+            @Parameter(schema = @Schema(pattern = RESOURCE_ID)) @PathVariable("id") String id,
+            @RequestBody byte[] body) {
         return update(expected(headers), ALIASES, id, old -> alias(id, jsonObject(body))).ok();
     }
 
@@ -269,8 +439,16 @@ public class ClassificationAdminController {
      * @param id the alias ID
      * @return an empty success response with the updated configuration ETag
      */
+    @Operation(operationId = "deleteClassificationAlias", summary = "Delete a counterparty alias")
+    @VersionedWrite
+    @ResourceNotFound
+    @ApiResponse(responseCode = "204", description = "Change applied.", content = @Content,
+            headers = @Header(name = HttpHeaders.ETAG, description = VERSION_DESCRIPTION,
+                    schema = @Schema(type = "string", pattern = VERSION_PATTERN)))
     @DeleteMapping("/aliases/{id}")
-    public ResponseEntity<Void> deleteAlias(@RequestHeader HttpHeaders headers, @PathVariable("id") String id) {
+    public ResponseEntity<Void> deleteAlias(
+            @Parameter(hidden = true) @RequestHeader HttpHeaders headers,
+            @Parameter(schema = @Schema(pattern = RESOURCE_ID)) @PathVariable("id") String id) {
         return delete(expected(headers), ALIASES, id);
     }
 
@@ -433,6 +611,41 @@ public class ClassificationAdminController {
         return new AdminError(HttpStatus.PRECONDITION_FAILED, "version_conflict",
                 "The expected configuration is stale. Read the current configuration.");
     }
+
+    /** Documents the version precondition and error responses shared by all writes. */
+    @Target(ElementType.METHOD)
+    @Retention(RetentionPolicy.RUNTIME)
+    @Parameter(name = HttpHeaders.IF_MATCH, in = ParameterIn.HEADER, required = true,
+            description = "Exactly one strong ETag for the expected rule set.",
+            schema = @Schema(type = "string", pattern = VERSION_PATTERN))
+    @ApiResponses({
+        @ApiResponse(responseCode = "400", description = "Malformed request or version header.",
+                content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                        schema = @Schema(implementation = AdminErrorResponse.class))),
+        @ApiResponse(responseCode = "412", description = "The expected version is stale. Read the current rule set.",
+                content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                        schema = @Schema(implementation = AdminErrorResponse.class))),
+        @ApiResponse(responseCode = "428", description = "The If-Match header is required.",
+                content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                        schema = @Schema(implementation = AdminErrorResponse.class)))
+    })
+    private @interface VersionedWrite {}
+
+    /** Documents lookup failures for operations targeting one catalog resource. */
+    @Target(ElementType.METHOD)
+    @Retention(RetentionPolicy.RUNTIME)
+    @ApiResponse(responseCode = "404", description = "The resource ID is unknown.",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = AdminErrorResponse.class)))
+    private @interface ResourceNotFound {}
+
+    /** Documents catalog conflicts such as duplicate IDs, priorities, and invalid category references. */
+    @Target(ElementType.METHOD)
+    @Retention(RetentionPolicy.RUNTIME)
+    @ApiResponse(responseCode = "409", description = "The change conflicts with the active catalog.",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = AdminErrorResponse.class)))
+    private @interface CatalogConflict {}
 
     /**
      * Describes how a resource is identified, read, and replaced in a full configuration.

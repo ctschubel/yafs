@@ -32,6 +32,19 @@ Die Werte sind über Spring-Konfiguration änderbar.
 | `yafs.classification.kafka.dead-letter-topic` | Fehler-Topic. |
 | `yafs.classification.config-file` | Optionale Startdatei. Alternativ `YAFS_CLASSIFICATION_CONFIG_FILE` setzen. |
 
+## OpenAPI und Swagger UI
+
+Springdoc erzeugt die OpenAPI-Beschreibung aus dem Admin-Controller und
+seinen JSON-Schemas. Bei laufendem Dienst stehen folgende lokale URLs bereit.
+
+- [Swagger UI](http://127.0.0.1:8083/swagger-ui.html)
+- [OpenAPI als JSON](http://127.0.0.1:8083/v3/api-docs)
+- [OpenAPI als YAML](http://127.0.0.1:8083/v3/api-docs.yaml)
+
+Zum Ausprobieren eines Schreibzugriffs zuerst über `GET /api/v1/admin/classification/config`
+den aktuellen `ETag` abfragen und ihn einschließlich seiner Anführungszeichen
+als `If-Match` mitsenden.
+
 ## Regelstand verwalten
 
 ```bash
@@ -40,8 +53,8 @@ curl -i http://127.0.0.1:8083/api/v1/admin/classification/config
 
 Der Abruf liefert den vollständigen Regelstand als JSON und seinen
 `ETag`. Schreibzugriffe auf Kategorien, Regeln und Aliase verlangen
-diesen Stand als `If-Match`. Die einzelnen Operationen und Fehlercodes
-stehen im [OpenAPI-Vertrag](../../contracts/http/classification-admin.openapi.yaml).
+diesen Stand als `If-Match`. Die versionierte Vertragsreferenz steht in
+[classification-admin.openapi.yaml](../../contracts/http/classification-admin.openapi.yaml).
 Ein erfolgreicher Schreibzugriff aktiviert den neuen Stand lokal bis zur
 nächsten Änderung oder bis zum Prozessende. Der JSON-Export kann als
 Startdatei gesichert werden.
