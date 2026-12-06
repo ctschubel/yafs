@@ -59,6 +59,21 @@ Ein erfolgreicher Schreibzugriff aktiviert den neuen Stand lokal bis zur
 nächsten Änderung oder bis zum Prozessende. Der JSON-Export kann als
 Startdatei gesichert werden.
 
+Eine Händlerregel kann mehrere Suchphrasen abdecken. Für die Bedingung
+reicht eine Phrase an Wortgrenzen im normalisierten Gegenparteinamen.
+Auch `MARKT REWE` und `REWE MARKT` erfüllen daher die folgende Regel für
+Lebensmittel. Die Regel kann als JSON-Body an
+`POST /api/v1/admin/classification/rules` gesendet werden.
+
+```json
+{
+  "id": "merchant-groceries",
+  "categoryId": "groceries",
+  "priority": 235,
+  "counterpartyContainsPhrases": ["REWE", "ALDI NORD", "ALDI SÜD", "EDEKA"]
+}
+```
+
 ## Fehler und Wiederanlauf
 
 Spring Kafka bestätigt die Offsets eines Batches, sobald dessen

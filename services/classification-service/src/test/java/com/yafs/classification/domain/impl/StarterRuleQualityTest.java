@@ -21,7 +21,7 @@ class StarterRuleQualityTest {
                 new Booking("DKB", "PayPal", "Vorgang 114: Zahlung an Deutsche Bahn.", "-79.90", "transport"),
                 new Booking("DKB", "DB Vertrieb GmbH", "Rückerstattung Beleg 12", "39.90", "transport"),
                 new Booking("DKB", "PayPal", "Gutschrift Zahlung an Deutsche Bahn", "9.90", "uncategorized"),
-                new Booking("DKB", "LIDL Filiale 348", "Karte 04/26", "-14.21", "uncategorized"),
+                new Booking("DKB", "LIDL Filiale 348", "Karte 04/26", "-14.21", "groceries"),
                 new Booking("Volksbank", "ARBEITGEBER BEISPIEL", "LOHNZAHLUNG JUNI/2026", "2840.12", "salary"),
                 new Booking("Volksbank", "Beispielwerke eG", "Versorger: Gasabschlag, Kundennr. 38", "-64.00", "utilities"),
                 new Booking("Volksbank", "Burger\u202fKing", "Kartenzahlung 62", "-10.20", "dining"),
@@ -46,9 +46,9 @@ class StarterRuleQualityTest {
             }
             assertThat(predicted).as("%s: %s", booking.profile(), booking.purpose()).isEqualTo(booking.categoryId());
         }
-        assertThat(assigned).isEqualTo(7);
-        assertThat(correctAssignments).isEqualTo(7);
-        assertThat(bookings.size() - assigned).isEqualTo(5);
+        assertThat(assigned).isEqualTo(8);
+        assertThat(correctAssignments).isEqualTo(8);
+        assertThat(bookings.size() - assigned).isEqualTo(4);
     }
 
     /**

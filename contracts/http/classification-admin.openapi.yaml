@@ -497,6 +497,7 @@ components:
       required: [categoryId, priority]
       anyOf:
         - required: [counterpartyEquals]
+        - required: [counterpartyContainsPhrases]
         - required: [purposeContainsPhrase]
       properties:
         categoryId:
@@ -507,6 +508,14 @@ components:
           minimum: 1
         counterpartyEquals:
           $ref: '#/components/schemas/NonBlankText'
+        counterpartyContainsPhrases:
+          description: |
+            Eine Phrase im normalisierten Gegenparteinamen nach Aliasauflösung
+            genügt. Die Suche prüft beide Wortgrenzen.
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/NonBlankText'
         purposeContainsPhrase:
           $ref: '#/components/schemas/NonBlankText'
         amountDirection:
@@ -521,12 +530,10 @@ components:
             id:
               $ref: '#/components/schemas/ResourceId'
       example:
-        id: paypal-deutsche-bahn
-        categoryId: transport
-        priority: 300
-        counterpartyEquals: PayPal
-        purposeContainsPhrase: zahlung an deutsche bahn
-        amountDirection: negative
+        id: merchant-groceries
+        categoryId: groceries
+        priority: 235
+        counterpartyContainsPhrases: [REWE, ALDI NORD, ALDI SÜD, EDEKA]
     Rule:
       $ref: '#/components/schemas/CreateRule'
     AliasValues:

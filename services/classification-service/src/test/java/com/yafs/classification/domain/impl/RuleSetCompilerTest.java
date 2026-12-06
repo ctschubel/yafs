@@ -12,11 +12,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ClassPathResource;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -26,6 +28,7 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Checks rule matching, normalization, canonical export, and configuration validation. */
 class RuleSetCompilerTest {
@@ -39,8 +42,16 @@ class RuleSetCompilerTest {
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
             ALDI SUED                |                         | -41.60   | groceries     | merchant-aldi-sued           | ALDI SÜD
-            ALDI SÜD Filiale 1234    |                         | -41.60   | uncategorized |                              | aldi süd filiale 1234
+            ALDI SÜD Filiale 1234    |                         | -41.60   | groceries     | merchant-aldi-sued           | aldi süd filiale 1234
+            Filiale ALDI SUED        |                         | -41.60   | groceries     | merchant-aldi-sued           | filiale aldi sued
+            ALDI TALK                |                         | -15.00   | uncategorized |                              | aldi talk
             REWE                     | Erstattung              | +7.50    | groceries     | merchant-rewe                | rewe
+            REWE MARKT               |                         | -20.00   | groceries     | merchant-rewe                | rewe markt
+            MARKT REWE               |                         | -22.00   | groceries     | merchant-rewe                | markt rewe
+            TRANSACTION REWE         |                         | -25.00   | groceries     | merchant-rewe                | transaction rewe
+            REWEAR                   |                         | -26.00   | uncategorized |                              | rewear
+            SUPERREWE                |                         | -26.00   | uncategorized |                              | superrewe
+            Beispiel GmbH            | Erstattung REWE         | +7.50    | uncategorized |                              | beispiel gmbh
             DB Vertrieb GmbH         |                         | -23.00   | transport     | merchant-deutsche-bahn       | Deutsche Bahn
             McDonald’s               |                         | -12.40   | dining        | merchant-mcdonalds           | McDonald's
             PayPal                   | Zahlung an Deutsche Bahn| -23.00   | transport     | paypal-deutsche-bahn          | paypal
@@ -123,6 +134,48 @@ class RuleSetCompilerTest {
         }
         assertThat(rules.classify(null, "(Gehaltszahlung), Juni", BigDecimal.ONE))
                 .isEqualTo(new ClassificationResult("salary", null, "salary-rule"));
+    }
+
+    /** Checks alternative phrases, normalization, other rule conditions, and priority over an exact name. */
+    @Test
+    void matchesAnyCounterpartyPhraseTogetherWithTheOtherConditions() {
+        var exact = new Rule("exact", "uncategorized", 10, "REWE", null, null);
+        var groceries = new Category("groceries", "Lebensmittel", "active");
+        var phrases = new ArrayList<>(List.of("ＲＥＷＥ", "ALDI\u202fNORD", "A.B"));
+        var contains = new Rule("groceries", "groceries", 20, null, phrases, "Kartenzahlung", "negative");
+        PreparedRuleSet rules = compiler.compile(new ClassificationConfig(
+                List.of(FALLBACK, groceries), List.of(exact, contains), List.of()));
+        phrases.clear();
+        assertThatExceptionOfType(UnsupportedOperationException.class)
+                .isThrownBy(contains.counterpartyContainsPhrases()::clear);
+
+        BigDecimal debit = BigDecimal.ONE.negate();
+        for (String name : List.of("REWE", "Markt (REWE)", "Filiale ALDI NORD", "A.B Shop")) {
+            assertThat(rules.classify(name, "Kartenzahlung", debit).ruleId()).isEqualTo("groceries");
+        }
+        assertThat(rules.classify("REWE", "Überweisung", debit).ruleId()).isEqualTo("exact");
+        assertThat(rules.classify("REWE Markt", "Überweisung", debit).ruleId()).isNull();
+        assertThat(rules.classify("REWE Markt", "Kartenzahlung", BigDecimal.ONE).ruleId()).isNull();
+        assertThat(rules.classify("AXB Shop", "Kartenzahlung", debit).ruleId()).isNull();
+    }
+
+    /**
+     * Rejects wrong JSON types, missing phrases, and blank entries when loading a start configuration.
+     *
+     * @param jsonValue JSON value supplied for the counterparty phrase list
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"null", "\"REWE\"", "[]", "[null]", "[7]", "[\"  \"]"})
+    void rejectsMalformedCounterpartyPhraseListsInJson(String jsonValue) {
+        String config = """
+                {
+                  "categories":[{"id":"uncategorized","displayName":"Sonstiges","status":"active"}],
+                  "rules":[{"id":"sample","categoryId":"uncategorized","priority":1,"counterpartyContainsPhrases":%s}],
+                  "aliases":[]
+                }
+                """.formatted(jsonValue);
+        assertThatThrownBy(() -> compiler.read(new ByteArrayInputStream(config.getBytes(StandardCharsets.UTF_8))))
+                .isInstanceOfAny(ConfigValidationException.class, IOException.class);
     }
 
     /** Verifies that export bytes are protected from mutation, independent of input order, and reloadable. */

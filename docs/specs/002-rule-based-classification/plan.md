@@ -25,11 +25,14 @@ Adapter verwaltet seine lokale Referenz.
    gleichwertige konfigurierte Zielschreibweisen, lexikografisch die
    kleinste verwenden. Explizite Aliase haben Vorrang und werden einmal
    angewendet.
-3. Die beim Laden nach Priorität sortierten Regeln prüfen. Exakter Name und
-   Wortfolge im Zweck genügen als Textoperatoren. Ein Vorzeichenfilter kann
-   mit mindestens einer Textbedingung kombiniert werden. Typisierte Regeln
-   und Aliaswerte beim Aktivieren vorbereiten. Pro Event reicht ein Durchlauf
-   bis zum ersten Treffer.
+3. Die beim Laden nach Priorität sortierten Regeln prüfen. Die Händlerliste
+   trifft, wenn ein Suchbegriff im Gegenparteinamen an beiden Wortgrenzen
+   vorkommt. Den gleichen Vergleich für die einzelne Zweckphrase nutzen.
+   Ein exakter Name bleibt als Bedingung für bestehende Regeln verfügbar.
+   Ein Vorzeichenfilter kann mit mindestens einer Textbedingung kombiniert
+   werden. Phrasen beim Aktivieren normalisieren, als literale Suchmuster
+   vorbereiten und zusammen mit dem Regelstand austauschen. Pro Event
+   reicht ein Durchlauf bis zum ersten Treffer.
 
 Zur Beurteilung der Qualität einen beschrifteten synthetischen oder
 anonymisierten Beispielsatz anlegen. Fälle aus beiden Bankprofilen,

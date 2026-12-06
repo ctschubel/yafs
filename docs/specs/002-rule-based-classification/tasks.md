@@ -158,3 +158,15 @@ Batch erneut.
   erneut ausführen. Beim dauerhaften Fehler endete das JAR mit Status 1,
   der Batch blieb offen und wurde nach dem Neustart erneut verarbeitet.
   CLS-03, CLS-04, CLS-07, CLS-09.
+
+## Suchphrasen für Gegenparteien
+
+- [x] Die Phrasenliste in Startdatei, Regelmodell und CRUD-API aufnehmen.
+  HTTP-Vertrag und generiertes OpenAPI-Schema abgleichen. CLS-06, CLS-11.
+- [x] Vorbereitete Wortgrenzen-Suche nutzen und den Startkatalog auf
+  Händlerphrasen umstellen. Regel-IDs und Prioritäten beibehalten.
+  CLS-01, CLS-08, CLS-11.
+- [x] Wortgrenzen, mehrere Alternativen, Regelpriorität, Fehlerfälle und
+  Kompatibilität der bestehenden exakten Regeln prüfen. CLS-01, CLS-06, CLS-11.
+- [x] Classification paketieren und den Maven-Reactor testen. 94
+  Classification- und 26 Ingestion-Tests liefen erfolgreich.

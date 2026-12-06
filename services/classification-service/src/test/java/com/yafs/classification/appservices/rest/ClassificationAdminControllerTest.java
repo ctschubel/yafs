@@ -10,6 +10,8 @@ import com.yafs.classification.domain.RuleSetCompiler;
 import com.yafs.classification.repository.RuleSetStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -17,6 +19,8 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.io.ByteArrayInputStream;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CyclicBarrier;
@@ -136,6 +140,51 @@ class ClassificationAdminControllerTest {
                 .andExpect(jsonPath("$.code").value("not_found"));
         mvc.perform(delete(PATH + "/rules/rail").header(HttpHeaders.IF_MATCH, category))
                 .andExpect(status().isNotFound());
+    }
+
+    /** Verifies that a rule with alternative phrases can be created, updated, and reloaded from export. */
+    @Test
+    void acceptsAndActivatesCounterpartyPhraseLists() throws Exception {
+        String path = PATH + "/rules";
+        String rule = """
+                {"id":"rail","categoryId":"transport","priority":100,
+                 "counterpartyContainsPhrases":["Deutsche Bahn","FlixTrain"]}
+                """;
+        String category = etag(send(post(PATH + "/categories"), version(), CATEGORY)
+                .andExpect(status().isCreated()));
+        String added = etag(send(post(path), category, rule)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.counterpartyContainsPhrases", contains("Deutsche Bahn", "FlixTrain"))));
+        assertThat(store.current().classify("Ticket FlixTrain", null, BigDecimal.TEN).categoryId())
+                .isEqualTo("transport");
+
+        String updated = etag(send(put(path + "/rail"), added, """
+                {"categoryId":"transport","priority":100,"counterpartyContainsPhrases":["Eurostar","Thalys"]}
+                """).andExpect(status().isOk())
+                .andExpect(jsonPath("$.counterpartyContainsPhrases", contains("Eurostar", "Thalys"))));
+        assertThat(store.current().classify("Ticket FlixTrain", null, BigDecimal.TEN).categoryId())
+                .isEqualTo("uncategorized");
+        byte[] exported = mvc.perform(get(PATH + "/config")).andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.ETAG, updated))
+                .andReturn().getResponse().getContentAsByteArray();
+        PreparedRuleSet reloaded = compiler.read(new ByteArrayInputStream(exported));
+        assertThat(updated).isEqualTo('"' + reloaded.version() + '"');
+        assertThat(reloaded.classify("Thalys Ticket", null, BigDecimal.TEN).categoryId()).isEqualTo("transport");
+    }
+
+    /**
+     * Rejects invalid phrase lists without replacing the active snapshot.
+     *
+     * @param jsonValue JSON value submitted in the rule request
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"null", "\"REWE\"", "[]", "[null]", "[7]", "[\"  \"]"})
+    void rejectsMalformedCounterpartyPhraseLists(String jsonValue) throws Exception {
+        String initial = version();
+        send(post(PATH + "/rules"), initial, """
+                {"id":"sample","categoryId":"uncategorized","priority":1,"counterpartyContainsPhrases":%s}
+                """.formatted(jsonValue)).andExpect(status().isBadRequest());
+        assertThat(version()).isEqualTo(initial);
     }
 
     /** Exercises alias CRUD and round-trips the exported JSON through the startup compiler. */

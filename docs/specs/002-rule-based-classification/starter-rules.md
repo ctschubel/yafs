@@ -34,23 +34,23 @@ werden bereits durch die Normalisierung erfasst.
 ## Mitgelieferte Regeln
 
 Die höchste passende Priorität gewinnt. Im mitgelieferten Stand hat die
-Kombination aus Gegenpartei und eindeutigem Zweck Vorrang vor den Regeln
-für exakte Gegenparteien. Diese stehen über den reinen Zweckregeln.
+Kombination aus Gegenpartei und eindeutigem Zweck Vorrang vor den
+Händlerregeln. Diese stehen über den reinen Zweckregeln.
 Innerhalb einer Zeile müssen alle angegebenen Bedingungen erfüllt sein.
 Ein Gedankenstrich bedeutet, dass die Regel das Feld nicht prüft.
-Zweckphrasen werden an Wortgrenzen gesucht.
+Phrasen im Gegenparteinamen und im Zweck werden an Wortgrenzen gesucht.
 
-| Priorität | Regel-ID | Gegenpartei exakt | Phrase im Zweck | Betrag | Kategorie |
+| Priorität | Regel-ID | Phrase im Gegenparteinamen | Phrase im Zweck | Betrag | Kategorie |
 | ---: | --- | --- | --- | --- | --- |
 | 300 | `paypal-deutsche-bahn` | `PayPal` | `zahlung an deutsche bahn` | negativ | `transport` |
-| 240 | `merchant-deutsche-bahn` | `Deutsche Bahn` | — | — | `transport` |
+| 240 | `merchant-deutsche-bahn` | `Deutsche Bahn` oder `DB Vertrieb GmbH` | — | — | `transport` |
 | 230 | `merchant-rewe` | `REWE` | — | — | `groceries` |
 | 220 | `merchant-edeka` | `EDEKA` | — | — | `groceries` |
 | 210 | `merchant-lidl` | `Lidl` | — | — | `groceries` |
 | 200 | `merchant-aldi-nord` | `ALDI NORD` | — | — | `groceries` |
-| 190 | `merchant-aldi-sued` | `ALDI SÜD` | — | — | `groceries` |
+| 190 | `merchant-aldi-sued` | `ALDI SÜD` oder `ALDI SUED` | — | — | `groceries` |
 | 180 | `merchant-burger-king` | `Burger King` | — | — | `dining` |
-| 170 | `merchant-mcdonalds` | `McDonald's` | — | — | `dining` |
+| 170 | `merchant-mcdonalds` | `McDonald's` oder `McDonald’s` | — | — | `dining` |
 | 150 | `purpose-wohnungsmiete` | — | `wohnungsmiete` | negativ | `housing` |
 | 140 | `purpose-kaltmiete` | — | `kaltmiete` | negativ | `housing` |
 | 130 | `purpose-warmmiete` | — | `warmmiete` | negativ | `housing` |
@@ -60,7 +60,7 @@ Zweckphrasen werden an Wortgrenzen gesucht.
 | 90 | `purpose-lohnzahlung` | — | `lohnzahlung` | positiv | `salary` |
 | 80 | `purpose-versicherungsbeitrag` | — | `versicherungsbeitrag` | negativ | `insurance` |
 
-Bei Regeln mit exaktem Händlernamen gilt dieselbe Kategorie auch für
+Bei Händlerregeln gilt dieselbe Kategorie auch für
 zuordenbare Erstattungen. Das Betragsvorzeichen erhält deren Richtung
 für die Auswertung. Bei einer PayPal-Zahlung bleibt PayPal die Gegenpartei.
 Die Zweckphrase begründet in diesem Fall die Kategorie.
@@ -70,8 +70,13 @@ Die Zweckphrase begründet in diesem Fall die Kategorie.
 | Gegenpartei | Verwendungszweck | Betrag in EUR | Kategorie | Gewählte Regel |
 | --- | --- | ---: | --- | --- |
 | `ALDI SUED` | leer | `-41.60` | `groceries` | `merchant-aldi-sued` |
-| `ALDI SÜD Filiale 1234` | leer | `-41.60` | `uncategorized` | — |
+| `ALDI SÜD Filiale 1234` | leer | `-41.60` | `groceries` | `merchant-aldi-sued` |
+| `ALDI TALK` | leer | `-15.00` | `uncategorized` | — |
 | `REWE` | `Erstattung` | `+7.50` | `groceries` | `merchant-rewe` |
+| `REWE MARKT` | leer | `-20.00` | `groceries` | `merchant-rewe` |
+| `MARKT REWE` | leer | `-22.00` | `groceries` | `merchant-rewe` |
+| `TRANSACTION REWE` | leer | `-25.00` | `groceries` | `merchant-rewe` |
+| `REWEAR` | leer | `-26.00` | `uncategorized` | — |
 | `DB Vertrieb GmbH` | leer | `-23.00` | `transport` | `merchant-deutsche-bahn` |
 | `McDonald’s` | leer | `-12.40` | `dining` | `merchant-mcdonalds` |
 | `PayPal` | `Zahlung an Deutsche Bahn` | `-23.00` | `transport` | `paypal-deutsche-bahn` |

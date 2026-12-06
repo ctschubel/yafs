@@ -6,6 +6,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -37,5 +38,27 @@ class ClassificationOpenApiTest {
                 .andExpect(jsonPath(create + ".responses['412'].content['application/json'].schema['$ref']")
                         .value("#/components/schemas/AdminErrorResponse"))
                 .andExpect(jsonPath(create + ".responses['428']").exists());
+    }
+
+    /**
+     * Checks the documented rule payloads accept a nonempty phrase array as their sole text condition.
+     *
+     * @throws Exception if the MVC request cannot be executed
+     */
+    @Test
+    void documentsTheCounterpartyPhraseCondition() throws Exception {
+        var response = mvc.perform(get("/v3/api-docs")).andExpect(status().isOk());
+        for (String schema : new String[] {"Rule", "RuleValues"}) {
+            String definition = "$.components.schemas." + schema;
+            String phraseList = definition + ".properties.counterpartyContainsPhrases";
+            response.andExpect(jsonPath(definition + ".anyOf[*]['$ref']",
+                            hasItem("#/components/schemas/CounterpartyPhrasesCondition")))
+                    .andExpect(jsonPath(phraseList + ".type").value("array"))
+                    .andExpect(jsonPath(phraseList + ".minItems").value(1))
+                    .andExpect(jsonPath(phraseList + ".items.type").value("string"))
+                    .andExpect(jsonPath(phraseList + ".items.pattern").value("\\S"));
+        }
+        response.andExpect(jsonPath("$.components.schemas.CounterpartyPhrasesCondition.required",
+                hasItem("counterpartyContainsPhrases")));
     }
 }

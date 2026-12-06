@@ -62,6 +62,10 @@ public final class RuleSetCompilerImpl implements RuleSetCompiler {
                     throw invalid("Rule " + condition + " must be a string when supplied");
                 }
             }
+            JsonNode phrases = rule.path("counterpartyContainsPhrases");
+            if (!phrases.isMissingNode() && !phrases.isArray()) {
+                throw invalid("Rule counterpartyContainsPhrases must be an array when supplied");
+            }
         }
         return compile(JSON.treeToValue(document, ClassificationConfig.class));
     }
@@ -154,14 +158,16 @@ public final class RuleSetCompilerImpl implements RuleSetCompiler {
             if (rule.priority() == null || rule.priority() < 1) {
                 throw invalid("Rule priority must be a positive integer");
             }
-            if (rule.counterpartyEquals() == null && rule.purposeContainsPhrase() == null) {
+            if (rule.counterpartyEquals() == null && rule.counterpartyContainsPhrases() == null
+                    && rule.purposeContainsPhrase() == null) {
                 throw invalid("Rule requires at least one text condition");
             }
             String counterparty = rule.counterpartyEquals() == null ? null
                     : requireText(rule.counterpartyEquals(), "Rule counterpartyEquals");
+            List<Pattern> counterpartyPhrases = compileCounterpartyPhrases(rule.counterpartyContainsPhrases());
             Pattern purpose = rule.purposeContainsPhrase() == null ? null
                     : compilePhrase(requireText(rule.purposeContainsPhrase(), "Rule purposeContainsPhrase"));
-            var compiledRule = new CompiledRule(rule.id(), rule.categoryId(), counterparty, purpose,
+            var compiledRule = new CompiledRule(rule.id(), rule.categoryId(), counterparty, counterpartyPhrases, purpose,
                     amountSign(rule.amountDirection()));
             if (compiled.putIfAbsent(rule.priority(), compiledRule) != null) {
                 throw conflict("Duplicate rule priority " + rule.priority());
@@ -169,6 +175,22 @@ public final class RuleSetCompilerImpl implements RuleSetCompiler {
         }
 
         return List.copyOf(compiled.values());
+    }
+
+    /**
+     * Normalizes and compiles the supplied counterparty alternatives. An omitted list yields no
+     * condition. A supplied list must contain at least one nonblank phrase.
+     */
+    private static List<Pattern> compileCounterpartyPhrases(List<String> phrases) {
+        if (phrases == null) {
+            return List.of();
+        }
+        if (phrases.isEmpty()) {
+            throw invalid("Rule counterpartyContainsPhrases must contain at least one phrase");
+        }
+        return phrases.stream()
+                .map(phrase -> compilePhrase(requireText(phrase, "Rule counterpartyContainsPhrases entry")))
+                .toList();
     }
 
     /** Builds a literal, Unicode-aware phrase pattern that requires a word boundary on either side. */

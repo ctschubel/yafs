@@ -100,7 +100,7 @@ final class PreparedRuleSetImpl implements PreparedRuleSet {
      * Represents a canonical counterparty for display and rule comparison.
      *
      * @param displayName canonical name included in the enrichment
-     * @param compareName normalized name used for equality checks
+     * @param compareName normalized name used for matching rule conditions
      */
     record CanonicalCounterparty(String displayName, String compareName) {}
 
@@ -109,16 +109,25 @@ final class PreparedRuleSetImpl implements PreparedRuleSet {
      *
      * @param id stable ID of the rule
      * @param categoryId category assigned on a match
-     * @param counterparty required normalized counterparty, if specified
+     * @param counterpartyEquals required exact normalized counterparty, if specified
+     * @param counterpartyPhrases alternative word-boundary patterns, empty when unspecified
      * @param purpose compiled word-boundary pattern, if specified
      * @param amountSign required sign, if specified
      */
-    record CompiledRule(String id, String categoryId, String counterparty, Pattern purpose, Integer amountSign) {
+    record CompiledRule(String id, String categoryId, String counterpartyEquals, List<Pattern> counterpartyPhrases,
+                        Pattern purpose, Integer amountSign) {
         /** Tests all configured conditions against an already normalized booking. */
         boolean matches(String compareName, String normalizedPurpose, int compareAmountSign) {
-            return (counterparty == null || counterparty.equals(compareName))
+            return (amountSign == null || amountSign == compareAmountSign)
+                    && (counterpartyEquals == null || counterpartyEquals.equals(compareName))
                     && (purpose == null || normalizedPurpose != null && purpose.matcher(normalizedPurpose).find())
-                    && (amountSign == null || amountSign == compareAmountSign);
+                    && (counterpartyPhrases.isEmpty() || containsCounterpartyPhrase(compareName));
+        }
+
+        /** Checks whether the name contains at least one configured phrase at word boundaries. */
+        private boolean containsCounterpartyPhrase(String compareName) {
+            return compareName != null
+                    && counterpartyPhrases.stream().anyMatch(phrase -> phrase.matcher(compareName).find());
         }
     }
 }

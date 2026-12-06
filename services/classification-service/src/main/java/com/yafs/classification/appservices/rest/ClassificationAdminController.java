@@ -555,8 +555,7 @@ public class ClassificationAdminController {
     }
 
     /**
-     * Reads a rule definition from a JSON object and validates the priority field's numeric
-     * representation.
+     * Reads the priority and conditions from a rule request. Rejects invalid JSON types.
      */
     private static Rule rule(String id, JsonNode body) {
         JsonNode priority = body.path("priority");
@@ -564,7 +563,8 @@ public class ClassificationAdminController {
             throw invalidRequest("priority must be a 32-bit integer.");
         }
         return new Rule(id, text(body, "categoryId"), priority.intValue(), optionalText(body, "counterpartyEquals"),
-                optionalText(body, "purposeContainsPhrase"), optionalText(body, "amountDirection"));
+                optionalTextList(body, "counterpartyContainsPhrases"), optionalText(body, "purposeContainsPhrase"),
+                optionalText(body, "amountDirection"));
     }
 
     /** Reads the alias source and canonical name from a JSON object. */
@@ -599,6 +599,27 @@ public class ClassificationAdminController {
      */
     private static String optionalText(JsonNode body, String field) {
         return body.has(field) ? text(body, field) : null;
+    }
+
+    /**
+     * Reads an optional array of strings. Rejects explicit nulls, non-array values, and non-string entries.
+     */
+    private static List<String> optionalTextList(JsonNode body, String field) {
+        JsonNode value = body.path(field);
+        if (value.isMissingNode()) {
+            return null;
+        }
+        if (!value.isArray()) {
+            throw invalidRequest(field + " must be an array of strings.");
+        }
+        List<String> entries = new ArrayList<>();
+        for (JsonNode entry : value) {
+            if (!entry.isTextual()) {
+                throw invalidRequest(field + " must contain only strings.");
+            }
+            entries.add(entry.textValue());
+        }
+        return entries;
     }
 
     /** Builds an HTTP 400 error for malformed administration requests. */

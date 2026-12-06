@@ -35,8 +35,14 @@ dieses Features.
   Gegenpartei zuordnen. Originalname und Verwendungszweck bleiben erhalten.
   Bei einem fehlenden Namen bleibt die normalisierte Gegenpartei unbekannt.
 - Eine Regel hat eine stabile ID, eine im Regelsatz eindeutige Priorität und
-  eine Zielkategorie. Sie darf exakte Namen und Wortfolgen im Verwendungszweck
-  prüfen. Das Betragsvorzeichen kann eine Textbedingung eingrenzen.
+  eine Zielkategorie. Eine Liste von Suchphrasen für den Gegenparteinamen
+  ist erfüllt, sobald eine der Phrasen an beliebiger Position an beiden
+  Wortgrenzen vorkommt. Die Suche verwendet den normalisierten Namen nach
+  der Aliasauflösung. Beispielsweise trifft `REWE` auf `MARKT REWE` und
+  `REWE MARKT`, während `REWEAR` ohne Treffer bleibt. Der Verwendungszweck
+  hat eine eigene Phrasenbedingung. Für bestehende Konfigurationen bleibt
+  der exakte Namensvergleich verfügbar. Das Betragsvorzeichen kann eine
+  Textbedingung eingrenzen.
   Alle Bedingungen einer Regel müssen erfüllt sein. Die zutreffende Regel
   mit der höchsten Priorität gewinnt. Fehlende Texte erfüllen keine
   Textbedingung. Ohne Treffer erhält die Buchung `uncategorized`.
@@ -134,6 +140,7 @@ Consumers scheitert.
 | CLS-08 | Der Dienst lädt ohne Konfigurations-Override den mitgelieferten Startkatalog einschließlich Aliasen und Regeln. Für die Beispiele des [Startkatalogs](starter-rules.md) liefert er die erwartete Kategorie und Regel-ID. |
 | CLS-09 | Eine nach erfolgreichem CRUD-Aufruf begonnene Buchung verwendet auf derselben Instanz die neue Konfigurationsversion. Eine bereits begonnene Buchung verwendet für alle ihre Regeln genau den zuvor gelesenen lokalen Stand. Der Abruf über das Speicherinterface führt zu keiner Datenbankabfrage. |
 | CLS-10 | Bei einem Kafka-Ausfall liefert Readiness HTTP 503 und Liveness weiterhin HTTP 200. Sobald das Eingangs-Topic wieder erreichbar und ein ausstehender Batch abgeschlossen ist, liefert Readiness wieder HTTP 200. Die Anwendung verarbeitet ohne Neustart weiter. |
+| CLS-11 | Startdatei und Admin-API akzeptieren `counterpartyContainsPhrases` als Liste mit mindestens einer Suchphrase. Leere Listen und leere oder nicht textuelle Einträge werden abgelehnt. Eine passende Phrase im Gegenparteinamen genügt für diese Bedingung. Wortgrenzen verhindern Treffer auf Wortfragmente. Andere Bedingungen der Regel müssen ebenfalls zutreffen. Ältere Regeln mit `counterpartyEquals` behalten ihren exakten Vergleich. |
 
 ## Betrieb im ersten Inkrement
 
