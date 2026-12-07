@@ -34,6 +34,7 @@ einschließlich der noch nicht committeten Änderungen.
 - [0006: CSV-Zeilenhash als Buchungsschlüssel](decisions/0006-csv-row-hash.md)
 - [0007: Quarkus 4 und Native Image für Ingestion](decisions/0007-ingestion-quarkus4-native.md)
 - [0008: Classification bestätigt vollständig verarbeitete Kafka-Batches](decisions/0008-classification-batch-failure.md)
+- [0009: Vue 3, TypeScript und Vite für die Umsatzoberfläche](decisions/0009-umsatzoberflaeche-vue.md)
 
 ## Features
 
@@ -43,6 +44,7 @@ einschließlich der noch nicht committeten Änderungen.
 | [002 Klassifizierung](specs/002-rule-based-classification/spec.md) | Implementierung mit [Plan](specs/002-rule-based-classification/plan.md) und [Prüfnachweisen](specs/002-rule-based-classification/tasks.md). |
 | [003 Persistenz](specs/003-transaction-persistence/spec.md) | Umsetzung mit [Plan](specs/003-transaction-persistence/plan.md) und [Prüfnachweisen](specs/003-transaction-persistence/tasks.md). |
 | [004 Neuklassifizierung](specs/004-transaction-reclassification/spec.md) | Entwurf für die gezielte Neuklassifizierung gespeicherter Buchungen nach Spec 002 und 003. |
+| [005 Umsatzoberfläche](specs/005-umsatzoberflaeche/spec.md) | Entwurf für Umsatzliste und gruppierte Auswertung mit [Umsetzungsplan](specs/005-umsatzoberflaeche/plan.md). |
 
 Beim Import dokumentieren [Plan](specs/001-csv-import/plan.md) und
 [Aufgaben](specs/001-csv-import/tasks.md) die Umsetzung.

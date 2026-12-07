@@ -7,9 +7,15 @@ Stand fest. Arbeitsregeln stehen in der [Constitution](constitution.md).
 
 YAFS demonstriert eine eventbasierte Verarbeitung von Bankumsätzen:
 CSV einlesen, normalisieren, klassifizieren und dauerhaft speichern.
-EUR ist der bisherige MVP-Scope. Benutzerverwaltung, UI, ML-basierte
+EUR ist der bisherige MVP-Scope. Benutzerverwaltung, ML-basierte
 Betrugserkennung und Multi-Currency-Verarbeitung sind bisher ausgeschlossen.
 Eine Bank-API statt CSV ist eine mögliche spätere Eingangsquelle.
+
+Für eine lokale Weboberfläche liegt ein [Entwurf zu Spec 005](specs/005-umsatzoberflaeche/spec.md)
+vor. Die geplante UI liest Umsätze aller Benutzer und Konten über die HTTP-API
+von Persistence. Der Verwaltungsreiter beginnt als Platzhalter und soll später
+die Regelbearbeitung über die Admin-API von Classification anbieten.
+Für die erste Version sind Vue 3, TypeScript und Vite beschlossen. [ADR 0009](decisions/0009-umsatzoberflaeche-vue.md)
 
 Elasticsearch/Kibana bleiben optional. Reporting, zusätzliche Alerts und
 Benachrichtigungen sind Erweiterungsideen ohne verbindlichen Contract.
