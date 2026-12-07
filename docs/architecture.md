@@ -1,6 +1,6 @@
 # YAFS-Architektur
 
-Stand: 06.12.2026. Die [Bestandsaufnahme](current-state.md) hält den früheren
+Stand: 07.12.2026. Die [Bestandsaufnahme](current-state.md) hält den früheren
 Stand fest. Arbeitsregeln stehen in der [Constitution](constitution.md).
 
 ## Ziel und fachlicher Umfang
@@ -110,17 +110,19 @@ oder nach bestätigtem Versand an die
 
 ## Lokale Infrastruktur
 
-[Compose](../infrastructure/docker-compose.yml) definiert einen Broker mit
-ZooKeeper, Schema Registry, AKHQ und PostgreSQL. Elasticsearch/Kibana sind nur
-mit dem Profil `with-es` enthalten. Die YAFS-Anwendungen starten separat.
-Persistence migriert das Datenbankschema beim Start.
+[Compose](../infrastructure/docker-compose.yml) startet alle drei YAFS-Dienste
+mit einem Kafka-Broker, ZooKeeper, Schema Registry, AKHQ und PostgreSQL.
+Die drei Anwendungsimages beziehen ihre Artefakte aus demselben Maven-Build
+im [Dockerfile](../infrastructure/Dockerfile). Healthchecks geben Kafka,
+Schema Registry und PostgreSQL für ihre abhängigen Dienste frei.
+Persistence migriert das Datenbankschema beim Start. Elasticsearch und
+Kibana werden über das Profil `with-es` gestartet.
 
-Containerinterner Kafka-Listener ist `kafka:9092`. Ingestion auf dem Host
-verwendet `localhost:29092`, Schema Registry unter `localhost:8081` und
-HTTP-Port 8082. AKHQ verwendet Port 8080, Persistence lokal Port 8084.
-Start- und Testbefehle stehen in den READMEs für
-[Ingestion](../services/ingest-service/README.md) und
-[Persistence](../services/persistence-service/README.md).
+Im Compose-Netz verwenden die Dienste `kafka:9092` und
+`http://schema-registry:8081`. Persistence verbindet sich mit `postgres:5432`.
+Hostprozesse verwenden Kafka unter `localhost:29092` und Schema Registry
+unter `localhost:8081`. Compose veröffentlicht die Anwendungsports 8082
+bis 8084 am Loopback-Interface. [Lokaler Start](../README.md#lokal-mit-docker-compose)
 
 ## Speicherung, Betrieb und Prüfung
 

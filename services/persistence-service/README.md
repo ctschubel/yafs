@@ -8,6 +8,8 @@ stehen in [Spec 003](../../docs/specs/003-transaction-persistence/spec.md).
 
 ## Lokal starten
 
+Für den gemeinsamen Start aller Dienste siehe [Docker Compose](../../README.md#lokal-mit-docker-compose).
+
 Vom Projektstamm aus bauen. Persistence und Contracts benötigen mindestens
 JDK 17. Für den gesamten Maven-Reactor ist JDK 21 erforderlich.
 

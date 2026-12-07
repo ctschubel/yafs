@@ -7,7 +7,7 @@ Spec-Driven Development; Einstieg ist [AGENTS.md](AGENTS.md).
 
 ## Aktueller Stand
 
-Stand 06.12.2026.
+Stand 07.12.2026.
 
 | Bereich | Stand |
 | --- | --- |
@@ -16,9 +16,9 @@ Stand 06.12.2026.
 | Events | RawTransaction, EnrichedTransaction und DeadLetterRecord als Avro-Schemas mit Java-Codegenerierung. |
 | Classification | Regelbasierte Verarbeitung mit Startkatalog, lokaler Admin-API und DLQ. |
 | Persistence | Kafka-Consumer mit DLQ, idempotente Speicherung in PostgreSQL, Flyway und lesende REST-API mit Swagger UI. |
-| Infrastruktur | Compose für Kafka, ZooKeeper, Registry, AKHQ und PostgreSQL; Elasticsearch/Kibana optional. Keine Anwendungsservices enthalten. |
+| Infrastruktur | Compose baut und startet alle drei YAFS-Dienste mit Kafka, ZooKeeper, Schema Registry, AKHQ und PostgreSQL. Elasticsearch und Kibana sind optional. |
 
-Die Prüfnachweise stehen bei [Ingestion](docs/specs/001-csv-import/tasks.md)
+Die Prüfnachweise stehen bei [Ingestion](docs/specs/001-csv-import/tasks.md),
 [Classification](docs/specs/002-rule-based-classification/tasks.md) und
 [Persistence](docs/specs/003-transaction-persistence/tasks.md).
 
@@ -52,11 +52,54 @@ Persistente Deduplizierung und Lesezugriff sind in
 Details zur Importantwort und den Profilen stehen in der
 [CSV-Import-Spec](docs/specs/001-csv-import/spec.md).
 
-## Build und lokale Infrastruktur
+## Lokal mit Docker Compose
 
-Für den Reactor wird JDK 21 benötigt. Ingestion verwendet Quarkus 4.
+Vom Projektstamm aus lassen sich die Anwendungen und ihre Infrastruktur
+gemeinsam bauen und starten. Maven und Java 21 laufen dafür im Container.
+
+```bash
+docker compose -f infrastructure/docker-compose.yml up -d --build
+docker compose -f infrastructure/docker-compose.yml ps
+```
+
+Ingestion ist unter `http://127.0.0.1:8082` erreichbar. Classification und
+Persistence bieten Swagger UI auf Port 8083 beziehungsweise 8084. AKHQ ist
+auf Port 8080 erreichbar. Persistence legt das Buchungsschema beim Start
+mit Flyway an.
+
+Eine synthetische DKB-Buchung importieren und über Persistence lesen:
+
+```bash
+curl -fsS 'http://127.0.0.1:8082/api/v1/transactions/import?format=dkb' \
+  -H 'X-User-Id: yafs-smoke-test' \
+  -H 'Content-Type: text/plain; charset=UTF-8' \
+  --data-binary @- <<'CSV'
+Girokonto;DE00000000000000000042
+Buchungsdatum;Betrag (€);Umsatztyp;Zahlungspflichtige*r;Zahlungsempfänger*in;Verwendungszweck
+15.05.26;-27,00;Ausgang;;REWE;Testkauf
+CSV
+
+curl -fsS 'http://127.0.0.1:8084/api/v1/transactions' \
+  -H 'X-User-Id: yafs-smoke-test'
+```
+
+Der Import meldet `confirmed: 1`, wenn Kafka den Eingang bestätigt. Nach
+der asynchronen Verarbeitung erscheint der Datensatz mit der Kategorie
+`groceries`. Beim erneuten Import derselben Zeile für denselben Benutzer
+bleibt die Buchung einmal gespeichert.
+
+```bash
+# Den lokalen Stack stoppen und die Datenvolumes behalten
+docker compose -f infrastructure/docker-compose.yml down
+
+# Optional Elasticsearch und Kibana ergänzen
+docker compose -f infrastructure/docker-compose.yml --profile with-es up -d --build
+```
+
+## Build und Start auf dem Host
+
+Für den Reactor wird JDK 21 oder höher benötigt. Ingestion verwendet Quarkus 4.
 Contracts und Spring-Boot-Module kompilieren für Java 17.
-Ein Maven-Wrapper ist noch nicht vorhanden.
 
 ```bash
 # Importmodul einschließlich seiner Reactor-Abhängigkeiten testen
@@ -69,17 +112,11 @@ mvn -pl services/persistence-service -am test
 docker compose -f infrastructure/docker-compose.yml config --quiet
 
 # Nur Infrastruktur starten
-docker compose -f infrastructure/docker-compose.yml up -d
-
-# Optional Elasticsearch und Kibana ergänzen
-docker compose -f infrastructure/docker-compose.yml --profile with-es up -d
+docker compose -f infrastructure/docker-compose.yml up -d kafka schema-registry akhq postgres
 ```
 
-Compose stellt die Infrastruktur mit einem Kafka-Broker bereit. Persistence
-legt beim Start das Buchungsschema mit Flyway an. Ingestion verwendet Port
-8082, Classification lokal Port 8083, Persistence lokal Port 8084 und AKHQ
-Port 8080. Hostclients nutzen den Kafka-Listener `localhost:29092`.
-Startvoraussetzungen und Overrides stehen in den
+Hostprozesse nutzen den Kafka-Listener `localhost:29092`. Startbefehle und
+Konfiguration stehen in den
 READMEs für [Ingestion](services/ingest-service/README.md),
 [Classification](services/classification-service/README.md) und
 [Persistence](services/persistence-service/README.md).

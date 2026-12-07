@@ -1,0 +1,13 @@
+**
+!pom.xml
+!contracts/
+!contracts/pom.xml
+!contracts/src/
+!contracts/src/main/
+!contracts/src/main/**
+!services/
+!services/*/
+!services/*/pom.xml
+!services/*/src/
+!services/*/src/main/
+!services/*/src/main/**

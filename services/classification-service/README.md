@@ -8,6 +8,8 @@ Prüfungen stehen in [Spec 002](../../docs/specs/002-rule-based-classification/s
 
 ## Lokal starten
 
+Für den gemeinsamen Start aller Dienste siehe [Docker Compose](../../README.md#lokal-mit-docker-compose).
+
 Vom Projektstamm mit einem JDK ab Version 21 bauen. Das paketierte
 Classification-Modul läuft ab Java 17.
 

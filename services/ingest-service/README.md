@@ -6,6 +6,8 @@ und veröffentlicht Avro-Events auf `raw-transactions`.
 
 ## Lokal starten
 
+Für den gemeinsamen Start aller Dienste siehe [Docker Compose](../../README.md#lokal-mit-docker-compose).
+
 Aus dem Projektstamm mit JDK 21 oder höher, Maven und Docker Compose:
 
 ```bash
@@ -58,8 +60,8 @@ Header, Datumsformate und Kontoermittlung.
   noch nicht versuchte Events. Derselbe Export kann erneut gesendet werden.
 
 Jede Buchung erhält einen SHA-256-Hash des vollständigen CSV-Datensatzes. Die
-Position in der Datei spielt dabei keine Rolle. PostgreSQL soll später die
-Kombination aus Benutzer, eigener IBAN und Hash zur Deduplizierung verwenden.
+Position in der Datei spielt dabei keine Rolle. Persistence dedupliziert
+in PostgreSQL über Benutzer, eigene IBAN und Hash.
 
 Die Antwortschemas stehen im [HTTP-Vertrag](../../contracts/http/ingestion.openapi.yaml).
 `GET /api/v1/transactions/health` meldet, ob die REST-Resource antwortet.
