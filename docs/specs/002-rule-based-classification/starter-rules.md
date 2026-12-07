@@ -1,7 +1,7 @@
 # Startkatalog und Startregeln für Spec 002
 
 Status – für Spec 002 beschlossen. Die mitgelieferte Konfiguration umfasst
-neun Kategorien, die aufgeführten Namenszuordnungen und 17 Regeln. Die
+elf Kategorien, die aufgeführten Namenszuordnungen und 21 Regeln. Die
 Prüffälle sind synthetisch. Die Abdeckung bei realen Bankexporten wird
 anhand beschrifteter Fälle separat geprüft.
 
@@ -10,6 +10,8 @@ anhand beschrifteter Fälle separat geprüft.
 | ID | Anzeigename | Umfang |
 | --- | --- | --- |
 | `groceries` | Lebensmittel und Supermarkt | Buchungen identifizierter Supermärkte. Bei einem gemischten Einkauf gilt die Kategorie für den gesamten Umsatz. |
+| `home-improvement` | Baumärkte | Buchungen identifizierter Baumärkte. |
+| `fuel` | Tanken | Buchungen identifizierter Tankstellen. |
 | `housing` | Wohnen und Miete | Wohnungsmiete, einschließlich ausdrücklich bezeichneter Kalt- und Warmmiete. |
 | `utilities` | Energie und Versorgung | Energie- und Versorgungszahlungen. Die Startregeln decken ausdrückliche Strom- und Gasabschläge ab. |
 | `transport` | Mobilität | Ausgaben und zuordenbare Erstattungen für Verkehr und Mobilität. Die Startregeln decken Bahnzahlungen ab. |
@@ -39,18 +41,25 @@ Händlerregeln. Diese stehen über den reinen Zweckregeln.
 Innerhalb einer Zeile müssen alle angegebenen Bedingungen erfüllt sein.
 Ein Gedankenstrich bedeutet, dass die Regel das Feld nicht prüft.
 Phrasen im Gegenparteinamen und im Zweck werden an Wortgrenzen gesucht.
+Bei `Aldi` prüft die Regel den vollständigen Gegenparteinamen. Damit lässt
+sich der kurze Händlername aus dem DKB-Export zuordnen und von `ALDI TALK`
+unterscheiden.
 
-| Priorität | Regel-ID | Phrase im Gegenparteinamen | Phrase im Zweck | Betrag | Kategorie |
+| Priorität | Regel-ID | Gegenpartei | Phrase im Zweck | Betrag | Kategorie |
 | ---: | --- | --- | --- | --- | --- |
 | 300 | `paypal-deutsche-bahn` | `PayPal` | `zahlung an deutsche bahn` | negativ | `transport` |
 | 240 | `merchant-deutsche-bahn` | `Deutsche Bahn` oder `DB Vertrieb GmbH` | — | — | `transport` |
 | 230 | `merchant-rewe` | `REWE` | — | — | `groceries` |
 | 220 | `merchant-edeka` | `EDEKA` | — | — | `groceries` |
 | 210 | `merchant-lidl` | `Lidl` | — | — | `groceries` |
+| 205 | `merchant-supermarkets` | `Kaufland` oder `Penny` oder `Famila` | — | — | `groceries` |
 | 200 | `merchant-aldi-nord` | `ALDI NORD` | — | — | `groceries` |
 | 190 | `merchant-aldi-sued` | `ALDI SÜD` oder `ALDI SUED` | — | — | `groceries` |
+| 185 | `merchant-aldi` | `Aldi` (exakt) | — | — | `groceries` |
 | 180 | `merchant-burger-king` | `Burger King` | — | — | `dining` |
 | 170 | `merchant-mcdonalds` | `McDonald's` oder `McDonald’s` | — | — | `dining` |
+| 165 | `merchant-home-improvement` | `OBI` oder `Hornbach` oder `Bauhaus` | — | — | `home-improvement` |
+| 160 | `merchant-fuel` | `JET` oder `Shell` oder `Aral` oder `Esso` oder `TotalEnergies` | — | — | `fuel` |
 | 150 | `purpose-wohnungsmiete` | — | `wohnungsmiete` | negativ | `housing` |
 | 140 | `purpose-kaltmiete` | — | `kaltmiete` | negativ | `housing` |
 | 130 | `purpose-warmmiete` | — | `warmmiete` | negativ | `housing` |
@@ -69,9 +78,16 @@ Die Zweckphrase begründet in diesem Fall die Kategorie.
 
 | Gegenpartei | Verwendungszweck | Betrag in EUR | Kategorie | Gewählte Regel |
 | --- | --- | ---: | --- | --- |
+| `Aldi` | `VISA Debitkartenumsatz` | `-14.00` | `groceries` | `merchant-aldi` |
 | `ALDI SUED` | leer | `-41.60` | `groceries` | `merchant-aldi-sued` |
 | `ALDI SÜD Filiale 1234` | leer | `-41.60` | `groceries` | `merchant-aldi-sued` |
 | `ALDI TALK` | leer | `-15.00` | `uncategorized` | — |
+| `Kaufland` | `VISA Debitkartenumsatz` | `-12.00` | `groceries` | `merchant-supermarkets` |
+| `Penny` | `VISA Debitkartenumsatz` | `-23.00` | `groceries` | `merchant-supermarkets` |
+| `famila` | `VISA Debitkartenumsatz` | `-34.00` | `groceries` | `merchant-supermarkets` |
+| `Hornbach` | `VISA Debitkartenumsatz` | `-45.00` | `home-improvement` | `merchant-home-improvement` |
+| `BAUHAUS` | `VISA Debitkartenumsatz` | `-56.00` | `home-improvement` | `merchant-home-improvement` |
+| `JET` | `VISA Debitkartenumsatz` | `-67.00` | `fuel` | `merchant-fuel` |
 | `REWE` | `Erstattung` | `+7.50` | `groceries` | `merchant-rewe` |
 | `REWE MARKT` | leer | `-20.00` | `groceries` | `merchant-rewe` |
 | `MARKT REWE` | leer | `-22.00` | `groceries` | `merchant-rewe` |

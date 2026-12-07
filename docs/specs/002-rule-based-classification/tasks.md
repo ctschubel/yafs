@@ -3,7 +3,8 @@
 Status – Erstes Inkrement umgesetzt und geprüft. Akzeptanzkriterien stehen
 in der [Spec](spec.md), technische Details im [Plan](plan.md).
 
-- [x] Den [Startkatalog mit 17 Regeln](starter-rules.md) bestätigen. Q-07, CLS-08.
+- [x] Das erste Inkrement des [Startkatalogs](starter-rules.md) mit 17 Regeln
+  bestätigen. Q-07, CLS-08.
 - [x] CRUD-Umfang, Fehlerabbruch pro Batch und Inhalt der DLQ-Nachricht
   festlegen. Q-10, Q-12, CLS-03, CLS-04, CLS-06.
 - [x] Klassifizierungslogik und beschriftete Beispiele umsetzen. Vorrang,
@@ -170,3 +171,13 @@ Batch erneut.
   Kompatibilität der bestehenden exakten Regeln prüfen. CLS-01, CLS-06, CLS-11.
 - [x] Classification paketieren und den Maven-Reactor testen. 94
   Classification- und 26 Ingestion-Tests liefen erfolgreich.
+
+## Erweiterung des Startkatalogs um Händler
+
+- [x] Die DKB-Kurzform `Aldi` zuordnen und mit synthetischen Fällen gegen
+  `ALDI TALK` abgrenzen. CLS-08.
+- [x] Weitere Supermärkte sowie Baumärkte und Tankstellen im Startkatalog
+  ergänzen und mit synthetischen Händlerbuchungen prüfen. CLS-08.
+- [x] Acht synthetische DKB-Buchungen parsen und klassifizieren.
+  107 Classification- und 30 Ingestion-Tests ausführen und das
+  Classification-JAR paketieren. CLS-08.

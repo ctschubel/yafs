@@ -41,10 +41,22 @@ class RuleSetCompilerTest {
     /** Runs the documented catalog examples against the bundled configuration. */
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
+            Aldi                     | VISA Debitkartenumsatz  | -14.00   | groceries     | merchant-aldi                | aldi
             ALDI SUED                |                         | -41.60   | groceries     | merchant-aldi-sued           | ALDI SÜD
             ALDI SÜD Filiale 1234    |                         | -41.60   | groceries     | merchant-aldi-sued           | aldi süd filiale 1234
             Filiale ALDI SUED        |                         | -41.60   | groceries     | merchant-aldi-sued           | filiale aldi sued
             ALDI TALK                |                         | -15.00   | uncategorized |                              | aldi talk
+            Kaufland                 | VISA Debitkartenumsatz  | -12.00   | groceries     | merchant-supermarkets        | kaufland
+            Penny                    | VISA Debitkartenumsatz  | -23.00   | groceries     | merchant-supermarkets        | penny
+            famila                   | VISA Debitkartenumsatz  | -34.00   | groceries     | merchant-supermarkets        | famila
+            Hornbach                 | VISA Debitkartenumsatz  | -45.00   | home-improvement | merchant-home-improvement | hornbach
+            BAUHAUS                  | VISA Debitkartenumsatz  | -56.00   | home-improvement | merchant-home-improvement | bauhaus
+            OBI Markt                | Kartenzahlung          | -16.00   | home-improvement | merchant-home-improvement | obi markt
+            JET                      | VISA Debitkartenumsatz  | -67.00   | fuel          | merchant-fuel                | jet
+            Shell Station            | Kartenzahlung          | -24.00   | fuel          | merchant-fuel                | shell station
+            Station Aral             | Kartenzahlung          | -32.00   | fuel          | merchant-fuel                | station aral
+            ESSO                     | Kartenzahlung          | -40.00   | fuel          | merchant-fuel                | esso
+            TotalEnergies            | Kartenzahlung          | -48.00   | fuel          | merchant-fuel                | totalenergies
             REWE                     | Erstattung              | +7.50    | groceries     | merchant-rewe                | rewe
             REWE MARKT               |                         | -20.00   | groceries     | merchant-rewe                | rewe markt
             MARKT REWE               |                         | -22.00   | groceries     | merchant-rewe                | markt rewe
@@ -183,8 +195,8 @@ class RuleSetCompilerTest {
     void canonicalExportIsImmutableOrderIndependentAndReloadable() throws Exception {
         PreparedRuleSet initial = starter();
         ClassificationConfig config = initial.config();
-        assertThat(config.categories()).hasSize(9);
-        assertThat(config.rules()).hasSize(17);
+        assertThat(config.categories()).hasSize(11);
+        assertThat(config.rules()).hasSize(21);
         assertThat(config.aliases()).hasSize(3);
 
         var categories = new ArrayList<>(config.categories());

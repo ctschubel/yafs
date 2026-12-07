@@ -28,8 +28,8 @@ dieses Features.
   ist als Rückfallkategorie immer verfügbar.
 - Die Kategorien sind flach. Einnahme, Ausgabe und Nullbetrag ergeben sich
   aus dem Betrag und können unabhängig von der Kategorie ausgewertet werden.
-  Der [beschlossene Startkatalog](starter-rules.md) legt die neun
-  mitgelieferten Kategorien, die Namenszuordnungen und die 17 Regeln fest.
+  Der [Startkatalog](starter-rules.md) legt die mitgelieferten Kategorien,
+  Namenszuordnungen und Regeln fest.
 - Gegenparteiname und Verwendungszweck werden für den Vergleich vereinheitlicht.
   Bekannte Namensvarianten lassen sich per exaktem Alias einer gemeinsamen
   Gegenpartei zuordnen. Originalname und Verwendungszweck bleiben erhalten.
@@ -40,8 +40,8 @@ dieses Features.
   Wortgrenzen vorkommt. Die Suche verwendet den normalisierten Namen nach
   der Aliasauflösung. Beispielsweise trifft `REWE` auf `MARKT REWE` und
   `REWE MARKT`, während `REWEAR` ohne Treffer bleibt. Der Verwendungszweck
-  hat eine eigene Phrasenbedingung. Für bestehende Konfigurationen bleibt
-  der exakte Namensvergleich verfügbar. Das Betragsvorzeichen kann eine
+  hat eine eigene Phrasenbedingung. Bei mehrdeutigen Kurzformen kann eine
+  Regel den vollständigen Namen prüfen. Das Betragsvorzeichen kann eine
   Textbedingung eingrenzen.
   Alle Bedingungen einer Regel müssen erfüllt sein. Die zutreffende Regel
   mit der höchsten Priorität gewinnt. Fehlende Texte erfüllen keine

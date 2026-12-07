@@ -36,8 +36,8 @@ class RuleSetConfigurationTest {
     void loadsBundledConfigurationByDefault() {
         contextRunner.run(context -> {
             var config = context.getBean(RuleSetStore.class).current().config();
-            assertThat(config.categories()).hasSize(9);
-            assertThat(config.rules()).hasSize(17);
+            assertThat(config.categories()).hasSize(11);
+            assertThat(config.rules()).hasSize(21);
             assertThat(config.aliases()).hasSize(3);
         });
     }
