@@ -3,7 +3,7 @@
 Classification verarbeitet `raw-transactions` und veröffentlicht
 `enriched-transactions`. Dauerhaft ungültige Records gelangen in
 `raw-transactions-classification-dlq`. Der mitgelieferte Regelstand enthält
-elf Kategorien, 21 Regeln und drei Gegenpartei-Aliase. Anforderungen und
+zwölf Kategorien, 28 Regeln und drei Gegenpartei-Aliase. Anforderungen und
 Prüfungen stehen in [Spec 002](../../docs/specs/002-rule-based-classification/spec.md).
 
 ## Lokal starten

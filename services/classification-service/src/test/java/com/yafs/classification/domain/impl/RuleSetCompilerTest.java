@@ -45,6 +45,7 @@ class RuleSetCompilerTest {
             ALDI SUED                |                         | -41.60   | groceries     | merchant-aldi-sued           | ALDI SÜD
             ALDI SÜD Filiale 1234    |                         | -41.60   | groceries     | merchant-aldi-sued           | aldi süd filiale 1234
             Filiale ALDI SUED        |                         | -41.60   | groceries     | merchant-aldi-sued           | filiale aldi sued
+            ALDI.NORD/BEISPIELSTADT  | Kartenzahlung          | -18.00   | groceries     | merchant-aldi-nord           | aldi.nord/beispielstadt
             ALDI TALK                |                         | -15.00   | uncategorized |                              | aldi talk
             Kaufland                 | VISA Debitkartenumsatz  | -12.00   | groceries     | merchant-supermarkets        | kaufland
             Penny                    | VISA Debitkartenumsatz  | -23.00   | groceries     | merchant-supermarkets        | penny
@@ -57,6 +58,21 @@ class RuleSetCompilerTest {
             Station Aral             | Kartenzahlung          | -32.00   | fuel          | merchant-fuel                | station aral
             ESSO                     | Kartenzahlung          | -40.00   | fuel          | merchant-fuel                | esso
             TotalEnergies            | Kartenzahlung          | -48.00   | fuel          | merchant-fuel                | totalenergies
+            SB Tank                  | Kartenzahlung          | -61.00   | fuel          | merchant-fuel                | sb tank
+            team Tankstelle Musterstadt | Kartenzahlung      | -51.00   | fuel          | merchant-fuel                | team tankstelle musterstadt
+            SCORE                    | Kartenzahlung          | -44.00   | fuel          | merchant-score               | score
+            SCORE Media              | Kartenzahlung          | -44.00   | uncategorized |                              | score media
+            Avia                     | Kartenzahlung          | -49.00   | fuel          | merchant-fuel                | avia
+            Budni                    | Kartenzahlung          | -12.00   | drugstore     | merchant-drugstores          | budni
+            dm-drogerie              | Kartenzahlung          | -14.00   | drugstore     | merchant-drugstores          | dm-drogerie
+            Rossmann                 | Kartenzahlung          | -16.00   | drugstore     | merchant-drugstores          | rossmann
+            Hagebaumarkt              | Kartenzahlung          | -37.00   | home-improvement | merchant-home-improvement | hagebaumarkt
+            Moelders.Baucentrum/Beispielstadt | Kartenzahlung  | -48.00   | home-improvement | merchant-home-improvement | moelders.baucentrum/beispielstadt
+            Mölders Baucentrum      | Kartenzahlung          | -48.00   | home-improvement | merchant-home-improvement | mölders baucentrum
+            Bäckerei Beispiel        | Kartenzahlung          | -5.50    | dining        | merchant-bakery              | bäckerei beispiel
+            Baeckerei Beispiel       | Kartenzahlung          | -5.50    | dining        | merchant-bakery              | baeckerei beispiel
+            Cosmos Versicherung Aktiengesellschaft | Kfz-Beitrag         | -55.00 | insurance | merchant-insurance | cosmos versicherung aktiengesellschaft
+            Barmenia Allgemeine Vers. AG          | Tierversicherung/Vertrag | -26.00 | insurance | merchant-insurance | barmenia allgemeine vers. ag
             REWE                     | Erstattung              | +7.50    | groceries     | merchant-rewe                | rewe
             REWE MARKT               |                         | -20.00   | groceries     | merchant-rewe                | rewe markt
             MARKT REWE               |                         | -22.00   | groceries     | merchant-rewe                | markt rewe
@@ -69,7 +85,14 @@ class RuleSetCompilerTest {
             PayPal                   | Zahlung an Deutsche Bahn| -23.00   | transport     | paypal-deutsche-bahn          | paypal
             PayPal                   | Zahlung                 | -23.00   | uncategorized |                              | paypal
                                      | Wohnungsmiete Oktober  | -800.00  | housing       | purpose-wohnungsmiete       |
-                                     | Miete Transporter       | -70.00   | uncategorized |                              |
+            Hausverwaltung Beispiel | Miete Musterweg 1        | -700.00  | housing       | purpose-miete                | hausverwaltung beispiel
+                                     | Miete                    | -700.00  | housing       | purpose-miete                |
+                                     | Miete                    | +700.00  | uncategorized |                              |
+                                     | Miete Transporter        | -70.00   | uncategorized | purpose-miete-transporter    |
+            Naturwerke GmbH          | Abschlag Strom April     | -56.00   | housing       | provider-housing-electricity | naturwerke gmbh
+            E.ON Energie Deutschland GmbH | Abschlag 09 Strom  | -64.00   | housing       | provider-housing-electricity | e.on energie deutschland gmbh
+            Naturwerke GmbH          | Abschlag                 | -56.00   | uncategorized |                              | naturwerke gmbh
+            Beispielwerke GmbH       | Abschlag Strom April     | -56.00   | uncategorized |                              | beispielwerke gmbh
                                      | Stromabschlag November  | -64.00   | utilities     | purpose-stromabschlag        |
                                      | Versicherungsbeitrag Januar | -49.00 | insurance   | purpose-versicherungsbeitrag |
                                      | Gehaltszahlung Oktober  | +2400.00 | salary        | purpose-gehaltszahlung       |
@@ -195,8 +218,8 @@ class RuleSetCompilerTest {
     void canonicalExportIsImmutableOrderIndependentAndReloadable() throws Exception {
         PreparedRuleSet initial = starter();
         ClassificationConfig config = initial.config();
-        assertThat(config.categories()).hasSize(11);
-        assertThat(config.rules()).hasSize(21);
+        assertThat(config.categories()).hasSize(12);
+        assertThat(config.rules()).hasSize(28);
         assertThat(config.aliases()).hasSize(3);
 
         var categories = new ArrayList<>(config.categories());

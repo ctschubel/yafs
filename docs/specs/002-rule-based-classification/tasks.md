@@ -181,3 +181,21 @@ Batch erneut.
 - [x] Acht synthetische DKB-Buchungen parsen und klassifizieren.
   107 Classification- und 30 Ingestion-Tests ausführen und das
   Classification-JAR paketieren. CLS-08.
+
+## Weitere Händler und Mietzahlungen
+
+- [x] Den Startkatalog um Drogerieeinkäufe sowie weitere Händler und
+  Schreibweisen für Lebensmittel, Tanken, Baumärkte, Bäckereien und
+  Versicherungen ergänzen. CLS-08.
+- [x] Mietzahlungen über eine nachrangige Zweckregel einordnen und die
+  Abgrenzung zur Transportermiete sowie das Betragsvorzeichen prüfen.
+  CLS-01, CLS-08.
+- [x] Classification paketieren und 126 Tests ausführen. Die neuen
+  Katalogfälle werden mit synthetischen Buchungen geprüft. CLS-08.
+
+## Stromzahlungen als Wohnkosten
+
+- [x] Stromzahlungen an Naturwerke und E.ON über Gegenpartei und
+  Verwendungszweck `housing` zuordnen und `Abschlag Strom` sowie
+  `Abschlag 09 Strom` synthetisch prüfen. CLS-08.
+- [x] Classification paketieren und 130 Tests ausführen. CLS-08.

@@ -3,6 +3,7 @@
     {"id": "groceries", "displayName": "Lebensmittel und Supermarkt", "status": "active"},
     {"id": "home-improvement", "displayName": "Baumärkte", "status": "active"},
     {"id": "fuel", "displayName": "Tanken", "status": "active"},
+    {"id": "drugstore", "displayName": "Drogerieeinkäufe", "status": "active"},
     {"id": "housing", "displayName": "Wohnen und Miete", "status": "active"},
     {"id": "utilities", "displayName": "Energie und Versorgung", "status": "active"},
     {"id": "transport", "displayName": "Mobilität", "status": "active"},
@@ -21,6 +22,13 @@
       "purposeContainsPhrase": "zahlung an deutsche bahn",
       "amountDirection": "negative"
     },
+    {
+      "id": "provider-housing-electricity",
+      "categoryId": "housing",
+      "priority": 260,
+      "counterpartyContainsPhrases": ["Naturwerke", "E.ON"],
+      "purposeContainsPhrase": "Strom"
+    },
     {"id": "merchant-deutsche-bahn", "categoryId": "transport", "priority": 240,
       "counterpartyContainsPhrases": ["Deutsche Bahn", "DB Vertrieb GmbH"]},
     {"id": "merchant-rewe", "categoryId": "groceries", "priority": 230, "counterpartyContainsPhrases": ["REWE"]},
@@ -28,7 +36,8 @@
     {"id": "merchant-lidl", "categoryId": "groceries", "priority": 210, "counterpartyContainsPhrases": ["Lidl"]},
     {"id": "merchant-supermarkets", "categoryId": "groceries", "priority": 205,
       "counterpartyContainsPhrases": ["Kaufland", "Penny", "Famila"]},
-    {"id": "merchant-aldi-nord", "categoryId": "groceries", "priority": 200, "counterpartyContainsPhrases": ["ALDI NORD"]},
+    {"id": "merchant-aldi-nord", "categoryId": "groceries", "priority": 200,
+      "counterpartyContainsPhrases": ["ALDI NORD", "ALDI.NORD"]},
     {"id": "merchant-aldi-sued", "categoryId": "groceries", "priority": 190,
       "counterpartyContainsPhrases": ["ALDI SÜD", "ALDI SUED"]},
     {"id": "merchant-aldi", "categoryId": "groceries", "priority": 185, "counterpartyEquals": "Aldi"},
@@ -36,10 +45,20 @@
       "counterpartyContainsPhrases": ["Burger King"]},
     {"id": "merchant-mcdonalds", "categoryId": "dining", "priority": 170,
       "counterpartyContainsPhrases": ["McDonald's", "McDonald’s"]},
+    {"id": "merchant-drugstores", "categoryId": "drugstore", "priority": 168,
+      "counterpartyContainsPhrases": ["Budni", "dm-drogerie", "dm drogerie", "Rossmann"]},
     {"id": "merchant-home-improvement", "categoryId": "home-improvement", "priority": 165,
-      "counterpartyContainsPhrases": ["OBI", "Hornbach", "Bauhaus"]},
+      "counterpartyContainsPhrases": [
+        "OBI", "Hornbach", "Bauhaus", "Hagebau", "Hagebaumarkt",
+        "Mölders Baucentrum", "Moelders Baucentrum", "Mölders.Baucentrum", "Moelders.Baucentrum"
+      ]},
     {"id": "merchant-fuel", "categoryId": "fuel", "priority": 160,
-      "counterpartyContainsPhrases": ["JET", "Shell", "Aral", "Esso", "TotalEnergies"]},
+      "counterpartyContainsPhrases": ["JET", "Shell", "Aral", "Esso", "TotalEnergies", "SB Tank", "Team Tankstelle", "AVIA"]},
+    {"id": "merchant-score", "categoryId": "fuel", "priority": 159, "counterpartyEquals": "SCORE"},
+    {"id": "merchant-bakery", "categoryId": "dining", "priority": 155,
+      "counterpartyContainsPhrases": ["Bäckerei", "Baeckerei"]},
+    {"id": "merchant-insurance", "categoryId": "insurance", "priority": 153,
+      "counterpartyContainsPhrases": ["Cosmos Versicherung", "CosmosDirekt", "Barmenia"]},
     {
       "id": "purpose-wohnungsmiete",
       "categoryId": "housing",
@@ -94,6 +113,20 @@
       "categoryId": "insurance",
       "priority": 80,
       "purposeContainsPhrase": "versicherungsbeitrag",
+      "amountDirection": "negative"
+    },
+    {
+      "id": "purpose-miete-transporter",
+      "categoryId": "uncategorized",
+      "priority": 75,
+      "purposeContainsPhrase": "Miete Transporter",
+      "amountDirection": "negative"
+    },
+    {
+      "id": "purpose-miete",
+      "categoryId": "housing",
+      "priority": 70,
+      "purposeContainsPhrase": "Miete",
       "amountDirection": "negative"
     }
   ],
