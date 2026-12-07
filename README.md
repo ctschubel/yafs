@@ -2,24 +2,25 @@
 
 YAFS ist ein Backend-Demonstrator für die Verarbeitung und Analyse von
 Bankumsätzen. Das Projekt verbindet CSV-Import, eventbasierte Verarbeitung,
-Klassifizierung und geplante dauerhafte Speicherung. Die Entwicklung folgt
+Klassifizierung und dauerhafte Speicherung. Die Entwicklung folgt
 Spec-Driven Development; Einstieg ist [AGENTS.md](AGENTS.md).
 
 ## Aktueller Stand
 
-Stand 04.12.2026.
+Stand 06.12.2026.
 
 | Bereich | Stand |
 | --- | --- |
 | CSV-Import | DKB- und Volksbank-Import mit vollständiger Validierung, stabilem Hash und bestätigten Kafka-Sends. |
-| Tests | Import- und Classification-Tests im Maven-Reactor sowie lokale Prüfungen mit Kafka und Schema Registry. |
+| Tests | Maven-Tests für Import, Classification und Persistence. Persistence-Integrationstests starten PostgreSQL, Kafka und Schema Registry mit Testcontainers. |
 | Events | RawTransaction, EnrichedTransaction und DeadLetterRecord als Avro-Schemas mit Java-Codegenerierung. |
 | Classification | Regelbasierte Verarbeitung mit Startkatalog, lokaler Admin-API und DLQ. |
-| Persistence | Spring-Boot-Maven-Modul vorbereitet; noch keine Consumer, Entitäten oder Migrationen. |
+| Persistence | Kafka-Consumer mit DLQ, idempotente Speicherung in PostgreSQL, Flyway und lesende REST-API mit Swagger UI. |
 | Infrastruktur | Compose für Kafka, ZooKeeper, Registry, AKHQ und PostgreSQL; Elasticsearch/Kibana optional. Keine Anwendungsservices enthalten. |
 
 Die Prüfnachweise stehen bei [Ingestion](docs/specs/001-csv-import/tasks.md)
-und [Classification](docs/specs/002-rule-based-classification/tasks.md).
+[Classification](docs/specs/002-rule-based-classification/tasks.md) und
+[Persistence](docs/specs/003-transaction-persistence/tasks.md).
 
 ## Zielarchitektur
 
@@ -29,8 +30,8 @@ CSV / HTTP
     → Kafka: raw-transactions
     → Classification (Spring Boot)
     → Kafka: enriched-transactions
-    → Persistence (Spring Boot, geplant)
-    → PostgreSQL (geplanter führender Datenspeicher)
+    → Persistence (Spring Boot, REST-Lesezugriff)
+    → PostgreSQL (führender Datenspeicher)
     → optionaler Elasticsearch-Index
 ```
 
@@ -46,8 +47,10 @@ SHA-256-Hash. Pro Benutzer, Konto und Hash bleibt der bestehende Datensatz
 bei erneuter Lieferung unverändert.
 Erfolg bedeutet bestätigte Kafka-Veröffentlichung.
 
-Persistente Deduplizierung folgt mit Spec 003. Details zur Importantwort und
-den Profilen stehen in der [CSV-Import-Spec](docs/specs/001-csv-import/spec.md).
+Persistente Deduplizierung und Lesezugriff sind in
+[Spec 003](docs/specs/003-transaction-persistence/spec.md) beschrieben.
+Details zur Importantwort und den Profilen stehen in der
+[CSV-Import-Spec](docs/specs/001-csv-import/spec.md).
 
 ## Build und lokale Infrastruktur
 
@@ -59,6 +62,9 @@ Ein Maven-Wrapper ist noch nicht vorhanden.
 # Importmodul einschließlich seiner Reactor-Abhängigkeiten testen
 mvn -pl services/ingest-service -am test
 
+# Persistence mit Testcontainers prüfen (Docker erforderlich)
+mvn -pl services/persistence-service -am test
+
 # Compose-Konfiguration prüfen
 docker compose -f infrastructure/docker-compose.yml config --quiet
 
@@ -69,13 +75,14 @@ docker compose -f infrastructure/docker-compose.yml up -d
 docker compose -f infrastructure/docker-compose.yml --profile with-es up -d
 ```
 
-Compose startet keine YAFS-Anwendungen und legt noch kein fachliches
-Datenbankschema an. Ein Kafka-Broker ist konfiguriert, kein Mehrbroker-Cluster.
-Ingest verwendet Port 8082, Classification lokal Port 8083 und AKHQ
+Compose stellt die Infrastruktur mit einem Kafka-Broker bereit. Persistence
+legt beim Start das Buchungsschema mit Flyway an. Ingestion verwendet Port
+8082, Classification lokal Port 8083, Persistence lokal Port 8084 und AKHQ
 Port 8080. Hostclients nutzen den Kafka-Listener `localhost:29092`.
 Startvoraussetzungen und Overrides stehen in den
-READMEs für [Ingestion](services/ingest-service/README.md) und
-[Classification](services/classification-service/README.md).
+READMEs für [Ingestion](services/ingest-service/README.md),
+[Classification](services/classification-service/README.md) und
+[Persistence](services/persistence-service/README.md).
 
 ## Dokumentation
 
@@ -84,8 +91,5 @@ READMEs für [Ingestion](services/ingest-service/README.md) und
 - [Contracts](contracts/README.md) und [offene Entscheidungen](docs/open-questions.md)
 - [Importplan](docs/specs/001-csv-import/plan.md) und [Aufgaben](docs/specs/001-csv-import/tasks.md)
 - [Klassifizierungs-Spec](docs/specs/002-rule-based-classification/spec.md)
-- [Persistenzentwurf](docs/specs/003-transaction-persistence/spec.md)
+- [Persistenz-Spec](docs/specs/003-transaction-persistence/spec.md)
 - [Lessons Learned](docs/lessons-learned.md)
-
-Ziel ist ein nachvollziehbarer Demonstrator mit überprüfbaren Backend-Mustern.
-Für die vollständige Verarbeitung bis PostgreSQL ist Spec 003 vorgesehen.

@@ -1,8 +1,7 @@
 # YAFS-Architektur
 
-Stand: 19.11.2026. Dieses Dokument beschreibt das bestehende Zielbild und grenzt
-es vom belegbaren Implementierungsstand ab. Details der Prüfung stehen in der
-[Bestandsaufnahme](current-state.md), Arbeitsregeln in der [Constitution](constitution.md).
+Stand: 06.12.2026. Die [Bestandsaufnahme](current-state.md) hält den früheren
+Stand fest. Arbeitsregeln stehen in der [Constitution](constitution.md).
 
 ## Ziel und fachlicher Umfang
 
@@ -33,25 +32,23 @@ Classification (Spring Boot)
 Kafka: enriched-transactions
     |
     v
-Persistence (Spring Boot; nur Maven-Modul vorhanden)
+Persistence (Spring Boot, REST-Lesezugriff)
     |
     v
-PostgreSQL (geplanter führender Datenbestand)
+PostgreSQL (führender Datenbestand)
     |
     +--> Elasticsearch (optionaler abgeleiteter Index)
 ```
 
-Die Stufen kommunizieren im Zielbild über Events, nicht über synchrone
-Serviceaufrufe. Der HTTP-Import ist der bisherige externe Einstieg. PostgreSQL
-ist als führender Datenspeicher vorgesehen. Kafka ermöglicht eine zeitlich
-begrenzte Wiederverarbeitung innerhalb seiner Retention, ohne damit ein
-vollständiges Event-Sourcing-System festzulegen.
+Die Stufen kommunizieren über Kafka-Events. HTTP bietet den CSV-Import bei
+Ingestion und den Lesezugriff bei Persistence. Kafka ermöglicht eine zeitlich
+begrenzte Wiederverarbeitung innerhalb seiner Aufbewahrungsfrist.
 
 | Komponente | Verantwortung | Bestehende Implementierung |
 | --- | --- | --- |
 | [Ingestion](components/ingestion.md) | Gewähltes CSV-Profil validieren, Buchungen normalisieren, stabile IDs vergeben und Raw-Events veröffentlichen. | DKB- und Volksbank-Import sowie Kafka-Veröffentlichung geprüft. |
 | [Classification](components/classification.md) | Gegenpartei und Kategorie pro Buchung anhand ihrer Felder und des aktiven Regelstands ergänzen. | Kafka-Verarbeitung, In-Memory-Regelstand, lokale Admin-API und DLQ. |
-| [Persistence](components/persistence.md) | Enriched-Events dauerhaft und wiederholbar sicher speichern. | POM und Abhängigkeiten, keine Anwendung. |
+| [Persistence](components/persistence.md) | Enriched-Events idempotent speichern und Buchungen lesen. | Spring Kafka, PostgreSQL, Flyway und GET-Schnittstelle mit OpenAPI. |
 | [Contracts](../contracts/README.md) | Gemeinsame Eventstrukturen und Schnittstellensemantik. | Avro-Schemas/Codegenerierung; HTTP-Vertrag und Event-Semantik. |
 
 Benutzer, Konto und Zeilenhash bleiben über die Eventstufen erhalten.
@@ -77,18 +74,19 @@ sie stellen keine Aussage über aktuelle Empfehlungen oder verfügbare Updates d
 | Speicherung | PostgreSQL 15 als Compose-Image. |
 | Optionale Suche | Elasticsearch/Kibana 8.10.0. |
 
-Classification ist als ausführbares Spring-Boot-JAR paketiert.
-Persistence ist als Maven-Modul mit Abhängigkeiten vorbereitet.
+Classification und Persistence sind als ausführbare Spring-Boot-JARs paketiert.
 
 ## Contracts und fachliche Bedeutung
 
-- [RawTransaction](../contracts/events/raw-transaction.md) gehört zum Topic
-  `raw-transactions`; [EnrichedTransaction](../contracts/events/enriched-transaction.md)
-  zu `enriched-transactions` im Zielbild.
+- [RawTransaction](../contracts/events/raw-transaction.md) verwendet das Topic
+  `raw-transactions`. [EnrichedTransaction](../contracts/events/enriched-transaction.md)
+  verwendet `enriched-transactions`.
 - Strukturelle Quelle sind die Avro-Dateien unter `contracts/src/main/avro/`.
   Datums- und Betragsstrings werden dadurch nicht automatisch fachlich validiert.
 - Der [HTTP-Vertrag](../contracts/http/ingestion.openapi.yaml) beschreibt
   Benutzer-Header, Format, Validierungsfehler und bestätigte Publikationen.
+- Der [Persistence-HTTP-Vertrag](../contracts/http/persistence.openapi.yaml)
+  beschreibt Einzelabruf und Buchungsliste im Benutzerkontext.
 - Der [Buchungsvertrag](../contracts/events/transaction-mvp.md) definiert
   die gemeinsamen Felder. `bookingDate` ist ein Datum ohne Uhrzeit.
 - Der Zeilenhash dient als Kafka-Key. Die Schema Registry hat bestätigt, dass
@@ -101,40 +99,47 @@ Ingestion validiert die gesamte Datei vor dem ersten Send. Die
 definieren HTTP 400 für Validierungsfehler und HTTP 503 mit Teilzählern
 bei Kafka-Fehlern. Ein erneuter Import verwendet denselben Zeilenhash.
 Bereits bestätigte Sends bleiben bei einem späteren Sendefehler bestehen.
-Die noch geplante Datenbankeindeutigkeit beschreibt
+Die Datenbankeindeutigkeit folgt
 [ADR 0005](decisions/0005-deduplication-in-persistence.md).
 Classification bestätigt fertig verarbeitete Batches nach dem Kafka-Versand
 und leitet ungültige Records an die DLQ. Der Batch-Abbruch ist in
 [ADR 0008](decisions/0008-classification-batch-failure.md) dokumentiert.
+Persistence bestätigt einzelne Eingangsrecords nach dem Datenbank-Commit
+oder nach bestätigtem Versand an die
+[Persistence-DLQ](../contracts/events/persistence-dead-letter.md).
 
 ## Lokale Infrastruktur
 
 [Compose](../infrastructure/docker-compose.yml) definiert einen Broker mit
 ZooKeeper, Schema Registry, AKHQ und PostgreSQL. Elasticsearch/Kibana sind nur
-mit dem Profil `with-es` enthalten. Die Datei enthält keine YAFS-Anwendungen,
-keine expliziten Topic-Definitionen und keine fachlichen DB-Migrationen.
+mit dem Profil `with-es` enthalten. Die YAFS-Anwendungen starten separat.
+Persistence migriert das Datenbankschema beim Start.
 
 Containerinterner Kafka-Listener ist `kafka:9092`. Ingestion auf dem Host
 verwendet `localhost:29092`, Schema Registry unter `localhost:8081` und
-HTTP-Port 8082. AKHQ verwendet Port 8080.
-Start- und Testbefehle stehen im [Ingest-README](../services/ingest-service/README.md).
+HTTP-Port 8082. AKHQ verwendet Port 8080, Persistence lokal Port 8084.
+Start- und Testbefehle stehen in den READMEs für
+[Ingestion](../services/ingest-service/README.md) und
+[Persistence](../services/persistence-service/README.md).
 
 ## Speicherung, Betrieb und Prüfung
 
-Ein relationaler Transaktionsbestand ist vorgesehen; verbindliche Typen,
-Eindeutigkeit, Kontoidentität und Migrationen stehen noch aus. Das frühere
-SQL-Beispiel ist keine vorhandene Migration. Eine Suchprojektion darf den
-führenden PostgreSQL-Datenbestand nicht ersetzen.
+Flyway legt den relationalen Buchungsbestand an. PostgreSQL sichert den
+vollständigen Buchungsschlüssel auch bei paralleler Verarbeitung.
+Elasticsearch bleibt eine mögliche abgeleitete Suchprojektion.
 
 Ingestion hat die Health-Erweiterung und eine eigene statische Health-Resource.
 Der statische `UP`-Endpunkt prüft keine Pipeline. Textlogging ist konfiguriert;
-JSON-Logging, Metriken, Tracing und Consumer-Observability sind offene
-Erweiterungen. Spring-Actuator-Abhängigkeiten starten ohne Anwendung noch
-keine Endpunkte.
+JSON-Logging, Tracing und eine vertiefte Consumer-Observability sind offene
+Erweiterungen.
 
 Der Quarkus-Build, 26 Unit-Tests und der HTTP-Import gegen einen lokalen
 Kafka- und Registry-Stack wurden erfolgreich geprüft. Der Test las Avro-Events
 aus dem Topic zurück. [Prüfnachweise](specs/001-csv-import/tasks.md)
+
+Die Persistence-Integrationstests prüfen Schema-Migration, Wiederzustellung,
+Leseschnittstelle und die Fortsetzung anderer Partitionen bei einem
+Datenbankfehler. [Prüfnachweise](specs/003-transaction-persistence/tasks.md)
 
 ## Entscheidungen und nächstes Inkrement
 
@@ -144,7 +149,8 @@ Bestehende Grundlagen: [ADR 0001](decisions/0001-event-driven-pipeline.md),
 [ADR 0004](decisions/0004-account-scoped-deduplication.md),
 [ADR 0005](decisions/0005-deduplication-in-persistence.md).
 
-Der [CSV-Import](specs/001-csv-import/spec.md) und die
-[Klassifizierung](specs/002-rule-based-classification/spec.md) sind umgesetzt.
-Als nächstes Inkrement ist die [Persistenz](specs/003-transaction-persistence/spec.md)
-vorgesehen.
+Der [CSV-Import](specs/001-csv-import/spec.md), die
+[Klassifizierung](specs/002-rule-based-classification/spec.md) und die
+[Persistenz](specs/003-transaction-persistence/spec.md) bilden die
+Speicherpipeline. Die [gezielte Neuklassifizierung](specs/004-transaction-reclassification/spec.md)
+ist als Folgefeature beschrieben.

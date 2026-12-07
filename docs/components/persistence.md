@@ -1,6 +1,6 @@
 # Persistence
 
-Status: Zielbild; Maven-Modul mit Abhängigkeiten vorhanden, kein Anwendungscode.
+Status – umgesetzt und mit PostgreSQL, Kafka und Schema Registry geprüft.
 
 ## Verantwortung und Grenzen
 
@@ -15,24 +15,16 @@ Verarbeitung.
 ## Ein- und Ausgänge
 
 - Eingang: [EnrichedTransaction](../../contracts/events/enriched-transaction.md).
-- Ergebnis: geplanter PostgreSQL-Datenbestand; noch kein verbindliches SQL-Schema.
-- HTTP: GET für einzelne Buchungen und Buchungslisten mit generierter
-  OpenAPI-Beschreibung und Swagger UI.
-- Fachlicher Entwurf: [Spec 003](../specs/003-transaction-persistence/spec.md).
+- Datenbestand: [PostgreSQL-Schema](../../services/persistence-service/src/main/resources/db/migration/V1__create_bookings.sql).
+- HTTP: [Einzelabruf und Buchungsliste](../../contracts/http/persistence.openapi.yaml)
+  mit generierter OpenAPI-Beschreibung und Swagger UI.
+- Fehlerausgang: [Persistence-DLQ](../../contracts/events/persistence-dead-letter.md).
+- Verhalten und Prüfung: [Spec 003](../specs/003-transaction-persistence/spec.md)
+  und [Prüfnachweise](../specs/003-transaction-persistence/tasks.md).
 
-Das [POM](../../services/persistence-service/pom.xml) enthält Spring Boot,
-Spring Kafka, JPA, PostgreSQL-Treiber, Elasticsearch, Avro und Actuator.
-Startklasse, Konfiguration, Entitäten, Migrationen und Consumer fehlen.
-Ein im früheren Architekturtext gezeigtes SQL-Beispiel war ein Entwurf und
-keine vorhandene Migration. Das dortige `TIMESTAMP` muss mit dem fachlichen
-Buchungsdatum und einem separaten Verarbeitungszeitpunkt abgeglichen werden.
-
-## Vor Umsetzung
-
-Betragspräzision, Datenbankschema und HTTP-Vertrag festlegen. Die in Spec 003
-beschriebene Kafka-Verarbeitung gegen PostgreSQL und Kafka prüfen.
-
-Die Compose-Datei startet lediglich PostgreSQL; dadurch existieren noch keine
-Anwendungstabellen. Ein Reporting-API ist bisher ebenfalls nicht spezifiziert.
-
-Offene Entscheidungen: Q-09 im [Register](../open-questions.md).
+Der PostgreSQL-Adapter implementiert das fachliche Repository-Interface mit
+Spring `JdbcClient` und bildet die Ergebniszeilen direkt auf das Modell ab.
+Flyway migriert das Schema vor Dienstbereitschaft. Mehrere Instanzen
+verwenden denselben PostgreSQL-Datenbestand und dieselbe Consumer-Gruppe.
+Die Eingangs-Partitionen begrenzen die Kafka-Parallelität. Start und
+Konfiguration stehen in der [Service-README](../../services/persistence-service/README.md).

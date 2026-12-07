@@ -1,6 +1,6 @@
 # Offene Entscheidungen
 
-Stand: 19.11.2026. Dieses Register bündelt offene fachliche bzw. technische
+Stand: 06.12.2026. Dieses Register bündelt offene fachliche bzw. technische
 Entscheidungen. Es ist kein Auftrag, alle Punkte gleichzeitig zu implementieren.
 
 ## Bereits geklärt
@@ -49,6 +49,8 @@ liegt bei Persistence.
   beschreibt Regel-ID und Konfigurationsversion.
 - **Q-08 – für Spec 002 geklärt.** Jede Buchung wird ausschließlich mit
   ihren eigenen Feldern und dem aktiven Regelstand klassifiziert.
+- **Q-09 – für Spec 003 geklärt.** Buchungsschlüssel, Betragspräzision und
+  Flyway-Migration stehen im [Datenbankplan](specs/003-transaction-persistence/plan.md#fachliches-modell-und-postgresql-per-01-per-02-per-04).
 - **Q-10 – Startposition und Fehlerverhalten für Classification geklärt.**
   Die Consumer-Gruppe nutzt den gültigen bestätigten Offset oder den
   ältesten verfügbaren Offset. Ein endgültiger Verarbeitungsfehler
@@ -61,12 +63,6 @@ liegt bei Persistence.
 - **Q-12 – für Spec 002 geklärt.** Die lokale Admin-API stellt CRUD über
   Loopback bereit. Der [HTTP-Vertrag](../contracts/http/classification-admin.openapi.yaml)
   beschreibt Ressourcen und Änderungsregeln.
-
-## Für nachgelagerte Features klären
-
-| ID | Frage | Betroffener Entwurf |
-| --- | --- | --- |
-| Q-09 | Wie werden der beschlossene Buchungsschlüssel und die Betragspräzision im PostgreSQL-Schema umgesetzt? Flyway für die Migration beim Anwendungsstart ist festgelegt. | Spec 003, Datenmodell und Migrationen. |
 
 ## Für später
 

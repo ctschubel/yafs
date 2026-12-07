@@ -1,0 +1,236 @@
+openapi: 3.0.3
+info:
+  title: YAFS Persistence API
+  version: 0.1.0
+  description: |
+    Lesezugriff auf gespeicherte Buchungen nach Spec 003. Die Benutzerkennung
+    dient zur Auswahl der Buchungen. Der Dienst läuft im MVP ohne
+    Authentifizierung. Diese ist für eine vorgeschaltete Fassade vorgesehen.
+paths:
+  /api/v1/transactions/{transactionId}:
+    get:
+      operationId: getBooking
+      summary: Einzelne Buchung abrufen
+      description: Benutzerkennung, eigene IBAN und Zeilenhash bilden zusammen den Buchungsschlüssel.
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/TransactionId'
+        - in: query
+          name: accountIban
+          required: true
+          description: Eigene IBAN der gesuchten Buchung.
+          schema:
+            $ref: '#/components/schemas/AccountIban'
+      responses:
+        '200':
+          description: Gespeicherte Buchung.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: Für den vollständigen Buchungsschlüssel existiert keine Buchung.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /api/v1/transactions:
+    get:
+      operationId: listBookings
+      summary: Gespeicherte Buchungen eines Benutzers auflisten
+      description: |
+        Sortiert nach Buchungstag absteigend, dann nach eigener IBAN und
+        Zeilenhash jeweils aufsteigend. Alle angegebenen Filter gelten gemeinsam.
+        Ohne Kontoangabe werden die Buchungen aller Konten des Benutzers
+        durchsucht. Fehlende Datumsgrenzen lassen den Zeitraum an der
+        entsprechenden Seite offen. `from` darf nicht nach `to` liegen.
+        `page * size` darf höchstens 2147483647 sein.
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - in: query
+          name: accountIban
+          description: Eigene IBAN für einen exakten Kontofilter.
+          schema:
+            $ref: '#/components/schemas/AccountIban'
+        - in: query
+          name: from
+          description: Erster eingeschlossener Buchungstag.
+          schema:
+            $ref: '#/components/schemas/BookingDate'
+        - in: query
+          name: to
+          description: Letzter eingeschlossener Buchungstag.
+          schema:
+            $ref: '#/components/schemas/BookingDate'
+        - in: query
+          name: page
+          description: Nullbasierte Seitennummer.
+          schema:
+            type: integer
+            format: int32
+            minimum: 0
+            default: 0
+        - in: query
+          name: size
+          description: Maximale Anzahl an Buchungen auf der angeforderten Seite.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: Ergebnisseite. Ohne Treffer auf der angeforderten Seite ist das Feld items leer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+components:
+  parameters:
+    UserId:
+      in: header
+      name: X-User-Id
+      required: true
+      description: Nicht leere, groß-/kleinschreibungssensitive Benutzerkennung. Rand-Leerraum wird wie beim Import entfernt.
+      schema:
+        type: string
+        minLength: 1
+    TransactionId:
+      in: path
+      name: transactionId
+      required: true
+      description: SHA-256-Zeilenhash der Buchung.
+      schema:
+        $ref: '#/components/schemas/TransactionId'
+  responses:
+    BadRequest:
+      description: |
+        Pflichtangabe fehlt, Parameter ist leer oder ungültig, das
+        Datumsintervall ist umgekehrt oder die Paginierung ist ungültig.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    AccountIban:
+      type: string
+      pattern: '^(DE[0-9]{20}|(?!DE)[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30})$'
+      description: Eigene IBAN aus dem Export in Großbuchstaben ohne Leerraum.
+      example: DE00000000000000000042
+    TransactionId:
+      type: string
+      pattern: '^[0-9a-f]{64}$'
+      example: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    BookingDate:
+      type: string
+      format: date
+      pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+      example: '2026-05-15'
+    Booking:
+      type: object
+      required:
+        - userId
+        - accountIban
+        - transactionId
+        - bookingDate
+        - amount
+        - currency
+        - counterpartyName
+        - purpose
+        - merchantNormalized
+        - category
+        - isRecurring
+        - classificationConfigVersion
+        - classificationRuleId
+        - storedAt
+      properties:
+        userId:
+          type: string
+          minLength: 1
+        accountIban:
+          $ref: '#/components/schemas/AccountIban'
+        transactionId:
+          $ref: '#/components/schemas/TransactionId'
+        bookingDate:
+          $ref: '#/components/schemas/BookingDate'
+        amount:
+          type: string
+          pattern: '^-?[0-9]+(\.[0-9]+)?$'
+          description: Exakter Dezimalbetrag. Negative Beträge sind Abgänge.
+          example: '-27.00'
+        currency:
+          type: string
+          enum: [EUR]
+        counterpartyName:
+          type: string
+          nullable: true
+        purpose:
+          type: string
+          nullable: true
+        merchantNormalized:
+          type: string
+          description: Normalisierte Gegenpartei. Bei fehlender Gegenpartei leer.
+        category:
+          type: string
+          minLength: 1
+          example: uncategorized
+        isRecurring:
+          type: boolean
+        classificationConfigVersion:
+          type: string
+          nullable: true
+        classificationRuleId:
+          type: string
+          nullable: true
+        storedAt:
+          type: string
+          format: date-time
+          description: UTC-Verarbeitungszeitpunkt der ersten erfolgreichen Speicherung.
+          example: '2026-05-17T14:12:07.001542Z'
+    BookingPage:
+      type: object
+      required: [items, page, size, totalElements]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Booking'
+        page:
+          type: integer
+          format: int32
+          minimum: 0
+        size:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Anzahl aller Treffer für Benutzer und Filter über alle Seiten.
+    Problem:
+      type: object
+      required: [type, title, status, detail]
+      properties:
+        type:
+          type: string
+          format: uri
+          example: about:blank
+        title:
+          type: string
+          example: Bad Request
+        status:
+          type: integer
+          format: int32
+          example: 400
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference

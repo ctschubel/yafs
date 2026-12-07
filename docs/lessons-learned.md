@@ -93,6 +93,35 @@ sind offen, sofern nicht ausdrücklich anders angegeben.
 - **Nachweis:** Wiederanlauf im [Broker-Test](specs/002-rule-based-classification/tasks.md)
   und [Prozess-Test mit unterbrochenem Versand](../services/classification-service/src/test/java/com/yafs/classification/config/KafkaFatalShutdownTest.java).
 
+## LL-08: Boot-BOM mit Avro- und Testcontainer-Abhängigkeiten abgleichen
+
+- **Kontext:** Der Persistence-Kafka-Test kopiert beim Containerstart ein
+  Startskript in den Broker-Container.
+- **Beobachtung:** Testcontainers brach mit `NoSuchMethodError` ab, bevor
+  der Broker-Test ausgeführt wurde.
+- **Ursache:** Avro 1.12.2 brachte Commons Compress 1.28.0 mit. Der Boot-BOM
+  wählte Commons Lang 3.13.0, in dem eine vom Archiv-Code aufgerufene
+  Methode fehlte.
+- **Konsequenz:** Im Persistence-Modul die von Avro verwendete Commons-Lang-
+  Version abgleichen und nach Versionsänderungen den Broker-Test ausführen.
+- **Nachweis:** [Persistence-POM](../services/persistence-service/pom.xml) und
+  erfolgreicher [Kafka-Wiederanlauftest](../services/persistence-service/src/test/java/com/yafs/persistence/repository/impl/PersistenceKafkaRecoveryTest.java).
+
+## LL-09: Buchungstage ohne java.sql.Date übertragen
+
+- **Kontext:** Persistence speichert Buchungstage als PostgreSQL-`DATE` und
+  verarbeitet sie in Java als `LocalDate`.
+- **Beobachtung:** PostgreSQL speicherte das Schaltjahrdatum `0000-02-29`.
+  Beim Lesen durch Hibernate scheiterte die Umwandlung in `LocalDate`.
+- **Ursache:** Hibernates Standardabbildung für `DATE` verwendete
+  `java.sql.Date.toLocalDate()`. Der interne Zwischenwert interpretierte
+  das Jahr `0000` als Jahr `0001`.
+- **Konsequenz:** Im PostgreSQL-Adapter den proleptischen Buchungstag als
+  Tagesabstand zur Unix-Epoche an JDBC übergeben und auslesen. Das fachliche
+  Modell verwendet `LocalDate`, die Spalte bleibt vom Typ `DATE`.
+- **Nachweis:** [PostgreSQL-Integrationstest](../services/persistence-service/src/test/java/com/yafs/persistence/repository/impl/PostgresBookingRepositoryTest.java)
+  für `0000-02-29` und `1582-10-05` sowie den historischen Datumsfilter.
+
 Neue Einträge enthalten Kontext, Beobachtung, nachgewiesene Ursache,
 konkrete Gegenmaßnahme und einen Nachweis. Nach einer Korrektur Test/Änderung
 verlinken und den Stand aktualisieren. Reine Vermutungen ins Fragenregister

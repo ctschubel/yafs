@@ -36,5 +36,13 @@ Bei fachlich ungültigen Raw-Records greift die
 [Classification-DLQ](classification-dead-letter.md). Die gezielte
 Änderung gespeicherter Buchungen gehört zur Neuklassifizierung in Spec 004.
 
+Persistence verarbeitet Events im At-least-once-Verfahren. Ein erfolgreicher
+Datenbank-Commit ermöglicht die Bestätigung des Enriched-Offsets, auch
+bei einem Duplikat. Die von Ingestion gelieferte Benutzer-ID ist frei von
+führendem und abschließendem Leerraum. Persistence prüft diese Form beim
+Empfang, damit die gespeicherte Kennung über HTTP abrufbar ist. Für dauerhaft
+ungültige Enriched-Records gilt der
+[Persistence-DLQ-Vertrag](persistence-dead-letter.md).
+
 Die beiden Klassifizierungsfelder sind nullable und haben den Avro-Default
 null, damit vorherige Enriched-Events weiterhin gelesen werden können.

@@ -10,7 +10,7 @@ getrennt beschrieben. Die folgenden Regeln sind noch nicht durchgehend umgesetzt
 | Benutzer | Person, welcher die Umsätze in YAFS zugeordnet werden. Beim Import kommt ihre ID aus einem Pflicht-Header. Eine Person kann mehrere Konten haben. |
 | Bank / Quelle | Herkunft eines Exports, derzeit DKB oder Volksbank. `source` enthält diese Herkunft, keine Kontoidentität. |
 | Konto | Fachlicher Kontext einer Buchung. Mehrere Konten derselben Bank müssen unterstützt werden. Eine interne Kontoidentität und deren Übergabe sind noch festzulegen. |
-| Buchung | Ein tatsächlicher Kontoumsatz. Zwei Buchungen können dieselben sichtbaren Werte besitzen und trotzdem verschieden sein. |
+| Buchung (`Transaction` im Java-Fachmodell) | Ein tatsächlicher Kontoumsatz. Zwei Buchungen können dieselben sichtbaren Werte besitzen und trotzdem verschieden sein. |
 | Import | Verarbeitung einer CSV-Datei für genau einen Benutzer und ein Konto. Mehrere Imports können dieselbe Buchung enthalten. |
 | Buchungszeile | CSV-Datensatz, der eine Buchung beschreibt und fachlich valide sein muss. |
 | Informationszeile | Explizit als solche erkannter Datensatz ohne Buchung, etwa eine bekannte Abschlusszeile. Erkennungsregeln je Format sind noch offen. |
@@ -52,10 +52,11 @@ Entscheidungen: [Importregeln](decisions/0003-import-validation-and-acknowledgem
 
 ## Bestehende Repräsentation
 
-Das interne [Transaction-Modell](../services/ingest-service/src/main/java/com/yafs/ingest/domain/model/Transaction.java)
-enthält Buchungstag als `LocalDate`, Betrag als `BigDecimal`, eigene IBAN,
-Zeilenhash und optionale Klassifizierungshinweise. Ingestion ergänzt die
-Benutzer-ID und EUR beim Erstellen des Events.
+In [Ingestion](../services/ingest-service/src/main/java/com/yafs/ingest/domain/model/Transaction.java)
+und [Persistence](../services/persistence-service/src/main/java/com/yafs/persistence/model/Transaction.java)
+heißt das Java-Fachmodell `Transaction`. Ingestion ergänzt die Benutzer-ID
+und EUR beim Erstellen des Raw-Events. Persistence hält die Anreicherung und
+den Speicherzeitpunkt zusammen mit den Buchungsdaten vor.
 Das [Buchungsmodell](../contracts/events/transaction-mvp.md) beschreibt die Form
 des Kafka-Payloads.
 
