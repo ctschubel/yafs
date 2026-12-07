@@ -122,6 +122,21 @@ sind offen, sofern nicht ausdrücklich anders angegeben.
 - **Nachweis:** [PostgreSQL-Integrationstest](../services/persistence-service/src/test/java/com/yafs/persistence/repository/impl/PostgresBookingRepositoryTest.java)
   für `0000-02-29` und `1582-10-05` sowie den historischen Datumsfilter.
 
+## LL-10: Bankprofile mit eindeutig zugeordneten Exporten prüfen
+
+- **Kontext:** Frische DKB- und Volksbank-Exporte gegen den CSV-Import geprüft.
+- **Beobachtung:** Beide CSV-Header passten vollständig zum Profil der jeweils
+  anderen Bank. Der DKB-Vorspann enthielt außerdem eine Zeitraumzeile und ein
+  quotiertes Leerfeld.
+- **Ursache:** Die Zuordnung der Header zu den Banken war seit dem ersten
+  Commit vertauscht. Synthetische Tests übernahmen sie und ließen die beiden
+  Vorspannzeilen aus.
+- **Konsequenz:** Profilzuordnung mit Exporten bekannter Herkunft prüfen und
+  deren Struktur in synthetischen Tests nachbilden. Pro Format den richtigen
+  und den falschen Bankheader abdecken.
+- **Nachweis:** [Servicetests](../services/ingest-service/src/test/java/com/yafs/ingest/domain/service/IngestionServiceTest.java)
+  und [Profilkorrektur](specs/001-csv-import/tasks.md#profilkorrektur-am-07122026).
+
 Neue Einträge enthalten Kontext, Beobachtung, nachgewiesene Ursache,
 konkrete Gegenmaßnahme und einen Nachweis. Nach einer Korrektur Test/Änderung
 verlinken und den Stand aktualisieren. Reine Vermutungen ins Fragenregister

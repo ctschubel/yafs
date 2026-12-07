@@ -17,6 +17,7 @@ import jakarta.ws.rs.core.Response;
 
 import java.util.Map;
 
+/** Exposes the CSV transaction import and a service health endpoint. */
 @Path("/api/v1/transactions")
 @Produces(MediaType.APPLICATION_JSON)
 public class TransactionResource {
@@ -27,6 +28,14 @@ public class TransactionResource {
         this.ingestionService = ingestionService;
     }
 
+    /**
+     * Imports an export for the selected bank profile.
+     *
+     * @param userId the required owner header
+     * @param format the bank profile
+     * @param csv the UTF-8 request body
+     * @return the import result, a validation error, or a Kafka publication failure
+     */
     @POST
     @Path("/import")
     @Consumes(MediaType.TEXT_PLAIN)

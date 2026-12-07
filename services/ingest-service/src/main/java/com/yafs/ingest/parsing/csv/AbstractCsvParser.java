@@ -24,6 +24,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 
+/** Handles CSV records, validation, and account consistency shared by the bank profiles. */
 public abstract class AbstractCsvParser implements TransactionParser {
     private static final CSVFormat FORMAT = CSVFormat.DEFAULT.builder()
             .setDelimiter(';')
@@ -32,14 +33,41 @@ public abstract class AbstractCsvParser implements TransactionParser {
     private static final Pattern AMOUNT = Pattern.compile("[+-]?(?:[0-9]+|[0-9]{1,3}(?:\\.[0-9]{3})+)(?:,[0-9]{1,2})?");
     private static final Pattern IBAN = Pattern.compile("[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}");
 
+    /** @return the column names that every header for the profile must contain */
     protected abstract List<String> requiredColumns();
+
+    /**
+     * Finds the header and reads any account declaration preceding it.
+     *
+     * @param rows the CSV records in file order
+     * @return the header position and any account declared in the preamble
+     * @throws CsvValidationException if the header is missing or the preamble is invalid
+     */
     protected abstract ExportHeader findHeader(List<CsvRow> rows);
+
+    /**
+     * Maps a booking using the account supplied for the export or declared in the record.
+     *
+     * @param row the booking record
+     * @param columns the validated header column positions
+     * @param exportIban the account from the preamble, or null if the account is declared in the record
+     * @return the validated transaction
+     * @throws CsvValidationException if a required booking value is missing or invalid
+     */
     protected abstract Transaction parseBooking(CsvRow row, Map<String, Integer> columns, String exportIban);
 
+    /**
+     * Checks whether a record is a profile-specific information row.
+     *
+     * @param row the candidate record
+     * @param columns the validated header column positions
+     * @return whether the record should count as ignored instead of producing a transaction
+     */
     protected boolean isInformationRow(CsvRow row, Map<String, Integer> columns) {
         return false;
     }
 
+    /** {@inheritDoc} */
     @Override
     public ParsedImport parse(String csvContent) {
         if (csvContent == null || csvContent.isBlank()) {
@@ -149,6 +177,14 @@ public abstract class AbstractCsvParser implements TransactionParser {
         return new BigDecimal(amount.replace(".", "").replace(',', '.'));
     }
 
+    /**
+     * Normalizes an account IBAN from a CSV record.
+     *
+     * @param row the record that declares the account
+     * @param value the IBAN field
+     * @return the uppercase IBAN without whitespace
+     * @throws CsvValidationException if the IBAN is missing or malformed
+     */
     protected static String accountIban(CsvRow row, String value) {
         String normalized = value.replaceAll("\\s+", "").toUpperCase(Locale.ROOT);
         if (!IBAN.matcher(normalized).matches() || (normalized.startsWith("DE")

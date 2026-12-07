@@ -8,7 +8,7 @@ Ingestion liest die Benutzer-ID aus `X-User-Id` und wählt das CSV-Profil anhand
 von `format`. Die eigene IBAN stammt aus dem Export. DKB und Volksbank mappen
 in das [gemeinsame Buchungsmodell](../../contracts/events/transaction-mvp.md).
 Die [CSV-Profile](../specs/001-csv-import/csv-profiles.md) beschreiben die
-Spalten, das Datumsformat und den Volksbank-Vorspann.
+Spalten, das Datumsformat und den DKB-Vorspann.
 
 Die REST-Resource delegiert an IngestionService. Factory und Parser sind
 CDI-Beans. Der Parser liefert validierte Buchungen samt Zeilenhash. Der

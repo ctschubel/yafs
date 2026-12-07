@@ -22,6 +22,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
+/** Validates CSV imports and waits for Kafka acknowledgements of their transactions. */
 @ApplicationScoped
 public class IngestionService {
     private final CsvParserFactory parserFactory;
@@ -40,6 +41,15 @@ public class IngestionService {
         }
     }
 
+    /**
+     * Imports a CSV export whose account is declared in the file.
+     *
+     * @param userId the user that owns the account
+     * @param format the bank profile
+     * @param csv the UTF-8 export bytes
+     * @return the publication status and counts
+     * @throws CsvValidationException if the user, format, or CSV is invalid
+     */
     public ImportResult ingestCsv(String userId, String format, byte[] csv) {
         if (userId == null || userId.isBlank()) {
             throw new CsvValidationException("X-User-Id is required.");

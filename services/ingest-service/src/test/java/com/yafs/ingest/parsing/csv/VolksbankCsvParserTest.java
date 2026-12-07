@@ -1,7 +1,6 @@
 package com.yafs.ingest.parsing.csv;
 
 import com.yafs.ingest.domain.model.Transaction;
-import com.yafs.ingest.parsing.CsvValidationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -11,10 +10,8 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+/** Verifies amounts, booking fields, and information rows for Volksbank exports. */
 class VolksbankCsvParserTest {
-
-    private static final String PREAMBLE = "\uFEFFGirokonto;DE00000000000000000042\r\n"
-            + "\r\nKontostand vom 15.05.2026;0,00\r\n\r\n";
 
     private VolksbankCsvParser parser;
 
@@ -26,121 +23,93 @@ class VolksbankCsvParserTest {
     @Test
     void parse_validCsv_returnsTransactions() {
         String csv = """
-            "Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"
-            "15.05.26";"15.05.26";"Gebucht";"Erika Mustermann";"CITY AUTHORITY";"Dog License";"Ausgang";"DE00000000000000000000";"-27";"DE61HLG00000021666";"HLG-1234567";""
-            "04.05.26";"04.05.26";"Gebucht";"Max Mustermann";"Erika Mustermann und Max Mustermann";"Rent, Electricity, Internet";"Ausgang";"DE00000000000000000001";"-1.400";"";"";""
+            Bezeichnung Auftragskonto;IBAN Auftragskonto;BIC Auftragskonto;Bankname Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;IBAN Zahlungsbeteiligter;BIC (SWIFT-Code) Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Waehrung;Saldo nach Buchung;Bemerkung;Kategorie;Gekennzeichneter Umsatz;Glaeubiger ID;Mandatsreferenz
+            Test Konto;DE00000000000000000000;GENERICXXX;TESTBANK;30.04.2026;30.04.2026;EXAMPLE SHOP GMBH;;;Basislastschrift;Test Payment;-24,99;EUR;2303,13;;Amazon;;;
+            Test Konto;DE00000000000000000000;GENERICXXX;TESTBANK;27.04.2026;27.04.2026;EXAMPLE COMPANY GMBH;;;Lohn/Gehalt/Rente;Monthly Salary;2913,17;EUR;3020,90;;Lohn & Gehalt;;;
             """;
 
-        List<Transaction> transactions = parser.parse(PREAMBLE + csv).transactions();
+        List<Transaction> transactions = parser.parse(csv).transactions();
 
         assertEquals(2, transactions.size());
 
         Transaction first = transactions.get(0);
-        assertEquals("DE00000000000000000042", first.accountIban());
-        assertEquals("CITY AUTHORITY", first.counterpartyName()); // Ausgang = creditor
-        assertEquals(new BigDecimal("-27"), first.amount());
-        assertEquals(LocalDate.of(2026, 5, 15), first.bookingDate());
-    }
-
-    @Test
-    void parse_outgoingTransaction_usesCreditorAsMerchant() {
-        String csv = """
-            "Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"
-            "04.05.26";"04.05.26";"Gebucht";"Max Mustermann";"Erika Mustermann und Max Mustermann";"Rent";"Ausgang";"DE00000000000000000001";"-1.400";"";"";""
-            """;
-
-        List<Transaction> transactions = parser.parse(PREAMBLE + csv).transactions();
-
-        assertEquals(1, transactions.size());
-        assertEquals("Erika Mustermann und Max Mustermann", transactions.get(0).counterpartyName());
-    }
-
-    @Test
-    void parse_incomingTransaction_usesDebtorAsMerchant() {
-        String csv = """
-            "Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"
-            "04.05.26";"04.05.26";"Gebucht";"Max Mustermann";"Max Mustermann";"Wedding";"Eingang";"DE00000000000000000002";"300";"";"";""
-            """;
-
-        List<Transaction> transactions = parser.parse(PREAMBLE + csv).transactions();
-
-        assertEquals(1, transactions.size());
-        assertEquals("Max Mustermann", transactions.get(0).counterpartyName());
+        assertEquals("EXAMPLE SHOP GMBH", first.counterpartyName());
+        assertEquals(new BigDecimal("-24.99"), first.amount());
+        assertEquals(LocalDate.of(2026, 4, 30), first.bookingDate());
+        assertEquals("Test Payment", first.purpose());
     }
 
     @Test
     void parse_multipleTransactions_parsesAll() {
         String csv = """
-            "Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"
-            "01.04.26";"01.04.26";"Gebucht";"Max Mustermann";"Mustermann,Max";"Rent";"Eingang";"DE00000000000000000002";"1.400";"";"";""
-            "01.04.26";"01.04.26";"Gebucht";"Max Mustermann";"Max Mustermann";"Wedding";"Eingang";"DE00000000000000000002";"300";"";"";""
-            "01.04.26";"01.04.26";"Gebucht";"Max Mustermann";"Max Mustermann";"Savings Contract";"Eingang";"DE00000000000000000002";"201,5";"";"";""
+            Bezeichnung Auftragskonto;IBAN Auftragskonto;BIC Auftragskonto;Bankname Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;IBAN Zahlungsbeteiligter;BIC (SWIFT-Code) Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Waehrung;Saldo nach Buchung;Bemerkung;Kategorie;Gekennzeichneter Umsatz;Glaeubiger ID;Mandatsreferenz
+            Test Konto;DE00000000000000000000;GENERICXXX;TESTBANK;01.04.2026;01.04.2026;Max Mustermann;;;Dauerauftragsbelast.;Rent;-1400,00;EUR;1241,73;;Übertrag;;;
+            Test Konto;DE00000000000000000000;GENERICXXX;TESTBANK;15.04.2026;15.04.2026;EXAMPLE SALON;;;Kartenzahlung girocard;Haircut;-50,00;EUR;1191,73;;Sonstige Girocardzahlungen;;;
             """;
 
-        List<Transaction> transactions = parser.parse(PREAMBLE + csv).transactions();
+        List<Transaction> transactions = parser.parse(csv).transactions();
 
-        assertEquals(3, transactions.size());
-        assertEquals(new BigDecimal("1400"), transactions.get(0).amount());
-        assertEquals(new BigDecimal("300"), transactions.get(1).amount());
-        assertEquals(new BigDecimal("201.5"), transactions.get(2).amount());
+        assertEquals(2, transactions.size());
+        assertEquals(new BigDecimal("-1400.00"), transactions.get(0).amount());
+        assertEquals(new BigDecimal("-50.00"), transactions.get(1).amount());
     }
 
     @Test
     void parse_positiveAmount_incomeTransaction() {
         String csv = """
-            "Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"
-            "27.04.26";"27.04.26";"Gebucht";"Example Company GmbH";"Max Mustermann";"Monthly Salary";"Eingang";"DE00000000000000000002";"3000";"";"";""
+            Bezeichnung Auftragskonto;IBAN Auftragskonto;BIC Auftragskonto;Bankname Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;IBAN Zahlungsbeteiligter;BIC (SWIFT-Code) Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Waehrung;Saldo nach Buchung;Bemerkung;Kategorie;Gekennzeichneter Umsatz;Glaeubiger ID;Mandatsreferenz
+            Test Konto;DE00000000000000000000;GENERICXXX;TESTBANK;27.04.2026;27.04.2026;EXAMPLE COMPANY GMBH;;;Lohn/Gehalt/Rente;Salary;3000,00;EUR;5000,00;;Lohn & Gehalt;;;
             """;
 
-        List<Transaction> transactions = parser.parse(PREAMBLE + csv).transactions();
+        List<Transaction> transactions = parser.parse(csv).transactions();
 
         assertEquals(1, transactions.size());
-        assertEquals(new BigDecimal("3000"), transactions.get(0).amount());
-        assertEquals("Example Company GmbH", transactions.get(0).counterpartyName());
+        assertEquals(new BigDecimal("3000.00"), transactions.get(0).amount());
     }
 
     @Test
-    void parse_emptyAmount_rejectsFile() {
+    void parse_merchantExtractedFromNameField() {
         String csv = """
-            "Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"
-            "01.04.26";"01.04.26";"Gebucht";"Max Mustermann";"Max Mustermann";"Statement";"Eingang";"DE00000000000000000002";"";"";"";""
-            "04.05.26";"04.05.26";"Gebucht";"Max Mustermann";"Erika Mustermann und Max Mustermann";"Rent";"Ausgang";"DE00000000000000000001";"-1.400";"";"";""
+            Bezeichnung Auftragskonto;IBAN Auftragskonto;BIC Auftragskonto;Bankname Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;IBAN Zahlungsbeteiligter;BIC (SWIFT-Code) Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Waehrung;Saldo nach Buchung;Bemerkung;Kategorie;Gekennzeichneter Umsatz;Glaeubiger ID;Mandatsreferenz
+            Test Konto;DE00000000000000000000;GENERICXXX;TESTBANK;01.04.2026;01.04.2026;Max Mustermann;;;Dauerauftragsbelast.;Monthly Rent;-1400,00;EUR;1000,00;;Übertrag;;;
             """;
 
-        var error = assertThrows(CsvValidationException.class, () -> parser.parse(PREAMBLE + csv));
-        assertEquals(6, error.line());
+        List<Transaction> transactions = parser.parse(csv).transactions();
+
+        assertEquals("Max Mustermann", transactions.get(0).counterpartyName());
+    }
+
+    @Test
+    void parse_explicitAbschluss_isCountedAsInformation() {
+        String csv = """
+            Bezeichnung Auftragskonto;IBAN Auftragskonto;BIC Auftragskonto;Bankname Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;IBAN Zahlungsbeteiligter;BIC (SWIFT-Code) Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Waehrung;Saldo nach Buchung;Bemerkung;Kategorie;Gekennzeichneter Umsatz;Glaeubiger ID;Mandatsreferenz
+            Test Konto;DE00000000000000000000;GENERICXXX;TESTBANK;01.04.2026;01.04.2026;;;;Abschluss;Statement;;EUR;1000,00;;Depot- & Kontoführung;;;
+            Test Konto;DE00000000000000000000;GENERICXXX;TESTBANK;02.04.2026;02.04.2026;Max Mustermann;;;Dauerauftragsbelast.;Rent;-50,00;EUR;950,00;;Übertrag;;;
+            """;
+
+        var result = parser.parse(csv);
+        assertEquals(1, result.ignored());
+        List<Transaction> transactions = result.transactions();
+
+        assertEquals(1, transactions.size());
+        assertEquals(new BigDecimal("-50.00"), transactions.get(0).amount());
     }
 
     @Test
     void parse_allFieldsPopulated() {
         String csv = """
-            "Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"
-            "15.05.26";"15.05.26";"Gebucht";"Erika Mustermann";"CITY AUTHORITY";"Dog License 123456";"Ausgang";"DE00000000000000000000";"-27";"DE61HLG00000021666";"HLG-1234567";"REF001"
+            Bezeichnung Auftragskonto;IBAN Auftragskonto;BIC Auftragskonto;Bankname Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;IBAN Zahlungsbeteiligter;BIC (SWIFT-Code) Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Waehrung;Saldo nach Buchung;Bemerkung;Kategorie;Gekennzeichneter Umsatz;Glaeubiger ID;Mandatsreferenz
+            Test Konto;DE00000000000000000000;GENERICXXX;TESTBANK;15.04.2026;15.04.2026;EXAMPLE SHOP GMBH;DE00000000000000000000;GENERICXXX;Kartenzahlung;Test Description;-99,99;EUR;500,00;Remark;Shopping;;DE94ZZZ00000561653;REF123
             """;
 
-        List<Transaction> transactions = parser.parse(PREAMBLE + csv).transactions();
+        List<Transaction> transactions = parser.parse(csv).transactions();
 
         assertEquals(1, transactions.size());
         Transaction tx = transactions.get(0);
         assertNotNull(tx.transactionId());
-        assertEquals(LocalDate.of(2026, 5, 15), tx.bookingDate());
-        assertEquals(new BigDecimal("-27"), tx.amount());
-        assertEquals("CITY AUTHORITY", tx.counterpartyName()); // Ausgang = creditor
-        assertEquals("Dog License 123456", tx.purpose());
-    }
-
-    @Test
-    void parse_dateFormatDdMmYy() {
-        String csv = """
-            "Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"
-            "15.05.26";"15.05.26";"Gebucht";"Max Mustermann";"Max Mustermann";"Test";"Eingang";"DE00000000000000000000";"100";"";"";""
-            "25.02.26";"25.02.26";"Gebucht";"Max Mustermann";"Max Mustermann";"Test";"Ausgang";"DE00000000000000000000";"-50";"";"";""
-            """;
-
-        List<Transaction> transactions = parser.parse(PREAMBLE + csv).transactions();
-
-        assertEquals(2, transactions.size());
-        assertEquals(LocalDate.of(2026, 5, 15), transactions.get(0).bookingDate());
-        assertEquals(LocalDate.of(2026, 2, 25), transactions.get(1).bookingDate());
+        assertEquals(LocalDate.of(2026, 4, 15), tx.bookingDate());
+        assertEquals(new BigDecimal("-99.99"), tx.amount());
+        assertEquals("EXAMPLE SHOP GMBH", tx.counterpartyName());
+        assertEquals("Test Description", tx.purpose());
     }
 }

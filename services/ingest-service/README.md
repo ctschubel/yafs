@@ -44,9 +44,12 @@ curl -sS 'http://localhost:8082/api/v1/transactions/import?format=dkb' \
   --data-binary @export.csv
 ```
 
-Für Volksbank-Exporte ist `format=voba` vorgesehen. Die Datei liefert die
-eigene IBAN. Die [CSV-Profile](../../docs/specs/001-csv-import/csv-profiles.md)
-beschreiben Header, Datumsformate und Kontoermittlung.
+Für Volksbank-Exporte ist `format=voba` vorgesehen. Falls du die früher
+vertauschte Formatzuordnung umgangen hast, stelle Aufrufe auf das Format
+der exportierenden Bank um. Bei DKB muss der Vorspann die eigene IBAN in
+der Zeile `Girokonto` enthalten. Volksbank liefert sie pro Buchung. Die
+[CSV-Profile](../../docs/specs/001-csv-import/csv-profiles.md) beschreiben
+Header, Datumsformate und Kontoermittlung.
 
 - HTTP 200 enthält die Anzahl Kafka-bestätigter Events.
 - HTTP 400 enthält den Validierungsfehler und die Zeilennummer, soweit bekannt.

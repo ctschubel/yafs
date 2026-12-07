@@ -4,52 +4,78 @@ import com.yafs.ingest.domain.model.Transaction;
 import com.yafs.ingest.parsing.CsvValidationException;
 import jakarta.enterprise.context.ApplicationScoped;
 
+import java.math.BigDecimal;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
 import java.time.format.ResolverStyle;
+import java.time.temporal.ChronoField;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+/** Parses DKB exports whose preamble declares the account IBAN. */
 @ApplicationScoped
 public class DkbCsvParser extends AbstractCsvParser {
     private static final List<String> REQUIRED_COLUMNS = List.of(
-            "IBAN Auftragskonto", "Buchungstag", "Betrag", "Waehrung",
-            "Name Zahlungsbeteiligter", "Verwendungszweck");
-    private static final DateTimeFormatter BOOKING_DATE = DateTimeFormatter
-            .ofPattern("dd.MM.uuuu", Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
+            "Buchungsdatum", "Betrag (€)", "Umsatztyp",
+            "Zahlungspflichtige*r", "Zahlungsempfänger*in", "Verwendungszweck");
+    private static final DateTimeFormatter BOOKING_DATE = new DateTimeFormatterBuilder()
+            .appendPattern("dd.MM.")
+            .appendValueReduced(ChronoField.YEAR, 2, 2, 2000)
+            .toFormatter(Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
 
+    /** {@inheritDoc} */
     @Override
     protected List<String> requiredColumns() {
         return REQUIRED_COLUMNS;
     }
 
+    /** {@inheritDoc} */
     @Override
     protected ExportHeader findHeader(List<CsvRow> rows) {
+        String accountIban = null;
         for (int i = 0; i < rows.size(); i++) {
-            if (!rows.get(i).original().isBlank()) {
-                return new ExportHeader(i, null);
+            CsvRow row = rows.get(i);
+            if (row.record().size() == 1 && row.record().get(0).isBlank()) {
+                continue;
             }
+            String label = row.record().get(0).strip();
+            if (row.record().size() == 2 && "Girokonto".equals(label)) {
+                if (accountIban != null) {
+                    throw row.error("DKB CSV contains more than one export account declaration.");
+                }
+                accountIban = accountIban(row, row.record().get(1));
+                continue;
+            }
+            if (row.record().size() == 2
+                    && ("Zeitraum:".equals(label) || label.startsWith("Kontostand vom "))) {
+                continue;
+            }
+            if (accountIban == null) {
+                throw row.error("DKB CSV is missing its Girokonto account declaration.");
+            }
+            return new ExportHeader(i, accountIban);
         }
         throw new CsvValidationException("CSV header is missing.");
     }
 
-    @Override
-    protected boolean isInformationRow(CsvRow row, Map<String, Integer> columns) {
-        return row.value(columns, "Betrag").isBlank()
-                && "Abschluss".equals(row.value(columns, "Buchungstext").strip());
-    }
-
+    /** {@inheritDoc} */
     @Override
     protected Transaction parseBooking(CsvRow row, Map<String, Integer> columns, String exportIban) {
-        if (!Transaction.CURRENCY.equals(row.value(columns, "Waehrung").strip())) {
-            throw row.error("Only EUR bookings are supported.");
+        BigDecimal amount = amount(row, row.value(columns, "Betrag (€)"));
+        String type = row.value(columns, "Umsatztyp").strip();
+        String counterparty = switch (type) {
+            case "Eingang" -> row.value(columns, "Zahlungspflichtige*r");
+            case "Ausgang" -> row.value(columns, "Zahlungsempfänger*in");
+            default -> throw row.error("Unsupported DKB booking direction.");
+        };
+        if (("Eingang".equals(type) && amount.signum() < 0)
+                || ("Ausgang".equals(type) && amount.signum() > 0)) {
+            throw row.error("DKB booking direction conflicts with amount.");
         }
-
-        return new Transaction(recordId(row),
-                accountIban(row, row.value(columns, "IBAN Auftragskonto")),
-                bookingDate(row, row.value(columns, "Buchungstag"), BOOKING_DATE),
-                amount(row, row.value(columns, "Betrag")),
-                optionalText(row.value(columns, "Name Zahlungsbeteiligter")),
+        return new Transaction(recordId(row), exportIban,
+                bookingDate(row, row.value(columns, "Buchungsdatum"), BOOKING_DATE),
+                amount, optionalText(counterparty),
                 optionalText(row.value(columns, "Verwendungszweck")));
     }
 }

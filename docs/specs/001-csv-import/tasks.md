@@ -67,3 +67,15 @@ Datenbankeindeutigkeit und Klassifizierung werden in den Specs 002 und 003 gepr�
   Am Binary wurden beide CSV-Profile mit HTTP 200, Validierungsfehler mit
   HTTP 400 und ein Kafka-Timeout mit HTTP 503 gepr체ft. Der Avro-Consumer las
   beide Events aus Kafka und pr체fte Buchungsfelder und SHA-256-Keys.
+
+## Profilkorrektur am 07.12.2026
+
+- [x] DKB und Volksbank anhand frischer Exporte den richtigen Formaten
+  zuordnen und die Parser- und Servicetests berichtigen (IMP-02 bis IMP-05).
+- [x] DKB-Vorspann mit Zeitraum und quotiertem Leerfeld unterst체tzen.
+  Fehlende, ung체ltige und wiederholte Kontoangaben im Vorspann vor Versand ablehnen
+  (IMP-01, IMP-03).
+- [x] Quarkus-Paketierung und 30 Unit-Tests ausf체hren. Die REST-Resource
+  direkt mit beiden frischen Exporten und simulierten Kafka-Best채tigungen
+  pr체fen. DKB ergab 16 und Volksbank 20 Events. Der DKB-Import ohne
+  Kontozeile wurde vor dem Versand abgelehnt.

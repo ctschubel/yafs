@@ -20,6 +20,8 @@ keine Voraussetzung dieses Features.
 Bestehender Einstieg: `POST /api/v1/transactions/import`, CSV als `text/plain`.
 Der Aufrufer übergibt die Benutzer-ID in `X-User-Id`. Ingestion ermittelt die
 eigene IBAN aus der Datei und ordnet alle Buchungen dieser Kombination zu.
+Bei DKB ist die `Girokonto`-Zeile im Vorspann erforderlich. Volksbank
+liefert die eigene IBAN in `IBAN Auftragskonto` pro Buchung.
 Der Aufrufer gibt das CSV-Profil über `format` an. Die vorgesehenen Werte
 sind `dkb` und `voba`. Der
 [HTTP-Vertrag](../../../contracts/http/ingestion.openapi.yaml) beschreibt
@@ -43,7 +45,7 @@ bestätigten, unbestätigten und unversuchten Events.
 
 | ID | Überprüfbares Sollverhalten | Stand / erforderlicher Nachweis |
 | --- | --- | --- |
-| IMP-01 | Alle Buchungen erhalten die Benutzer-ID aus `X-User-Id` und die eigene IBAN aus dem Export. Fehlende Benutzer-ID, fehlende Kontoangabe oder mehrere Exportkonten in einer Datei führen zur Ablehnung vor dem Versand. | Parser-, Service- und HTTP-Prüfungen. |
+| IMP-01 | Alle Buchungen erhalten die Benutzer-ID aus `X-User-Id` und die eigene IBAN nach den CSV-Profilregeln. Fehlende Benutzer-ID, fehlende oder ungültige Kontoangaben sowie mehrere Exportkonten führen zur Ablehnung vor dem Versand. | Parser-, Service- und HTTP-Prüfungen. |
 | IMP-02 | Die Formatangabe wählt das CSV-Profil. Eine fehlende oder unbekannte Angabe lehnt den Import vor dem Versand ab. Die Pflichtspalten des angegebenen Profils müssen zur Datei passen. Begriffe in Datenzeilen haben keinen Einfluss auf die Auswahl. | Factory- und Parser-Tests. |
 | IMP-03 | Vor dem ersten Versand sind alle Buchungszeilen geprüft. Bei einer ungültigen Buchungszeile wird die Datei abgelehnt, keine Buchung daraus versendet und die fehlerhafte Zeile mit Grund identifizierbar gemeldet. Datumswerte werden strikt geprüft und nicht ersetzt. | Unit-Tests und Offset-Prüfung mit Kafka. |
 | IMP-04 | Nur anhand expliziter Profilregeln erkannte Informationszeilen werden ignoriert. Ein fehlender Betrag bei einer Buchungszeile lehnt die Datei ab. Physisch leere Zeilen werden nicht als Buchungszeilen gezählt. | Parser-Tests. |
@@ -61,7 +63,8 @@ bestätigten, unbestätigten und unversuchten Events.
 | Neue gültige Buchung über `-27,00` für Konto A | Betrag `-27.00` numerisch unverändert, korrektes Datum; Erfolg erst nach Brokerbestätigung. |
 | Eine DKB-Buchung weist nach der Währungsspalte USD aus | Die Datei wird vor dem Versand mit einem identifizierbaren Validierungsfehler abgelehnt. |
 | Drei Buchungszeilen, die zweite enthält `31.02.26` | Datei mit identifizierbarem Zeilenfehler abgelehnt; kein Versand. |
-| Volksbank-Datei mit Formatangabe Volksbank und `Transfer DKB` im Verwendungszweck | Die Datei wird nach dem Volksbank-Profil geprüft. |
+| Volksbank-Datei mit Formatangabe `voba` und `Transfer DKB` im Verwendungszweck | Die Datei wird nach dem Volksbank-Profil geprüft. |
+| DKB-Datei ohne `Girokonto`-Zeile, mit Gegenpartei-IBAN in den Buchungen | Ablehnung vor dem Versand, da die eigene IBAN fehlt. |
 | Volksbank-Datei ohne Formatangabe oder mit Angabe DKB und fehlenden DKB-Pflichtspalten | Ablehnung vor dem Versand mit einem konkreten Formatfehler. |
 | Unbekannte Zeile mit fehlendem Betrag | Fehler; kein pauschales Ignorieren. |
 | Explizit im Profil definierte Informationszeile | Als solche ignoriert; keine erfundene Null-Buchung. |

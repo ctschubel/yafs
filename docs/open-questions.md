@@ -22,15 +22,14 @@ Der Nutzer hat bei der SDD-Aufnahme bestätigt:
    werden gegen das gewählte Profil geprüft.
 9. Die Buchungs-ID ist im MVP der SHA-256-Hash des vollständigen CSV-Datensatzes
    (Q-02 für das MVP entschieden). Siehe [ADR 0006](decisions/0006-csv-row-hash.md).
-10. Das Konto wird aus der Datei ermittelt und als eigene IBAN mit der
-    Benutzer-ID gespeichert (Q-01 entschieden). DKB liefert die IBAN pro
-    Buchung, Volksbank im Vorspann. Der HTTP-Zielvertrag nutzt `X-User-Id`
-    mit einer nicht leeren Benutzerkennung und braucht keine Kontoangabe.
+10. Das Konto wird als eigene IBAN mit der Benutzer-ID gespeichert
+    (Q-01 entschieden). Volksbank liefert die IBAN pro Buchung, DKB im
+    erforderlichen Vorspann. Die Benutzer-ID kommt aus `X-User-Id`.
 11. Erst die Datei parsen und vollständig validieren, danach an Kafka senden.
     Bei Validierungsfehlern wird der Request abgelehnt und kein Event veröffentlicht.
 12. Das MVP akzeptiert die belegten [DKB- und Volksbank-Profile](specs/001-csv-import/csv-profiles.md).
     Importdateien ohne Buchungen werden abgelehnt (Q-03).
-13. Unbekannte Volksbank-Umsatztypen und Widersprüche zum Vorzeichen werden
+13. Unbekannte DKB-Umsatztypen und Widersprüche zum Vorzeichen werden
     abgelehnt. Nullbeträge bleiben zulässig (Q-06).
 14. HTTP 400 meldet einen Validierungsfehler vor dem Versand. Bei einem
     Versandfehler oder einem Timeout meldet HTTP 503 bestätigte, unbestätigte

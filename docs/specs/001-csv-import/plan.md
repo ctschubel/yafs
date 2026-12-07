@@ -47,7 +47,8 @@ Das Hashverfahren steht in [ADR 0006](../../decisions/0006-csv-row-hash.md).
 Dazu sind diese Schritte nötig:
 
 - den Benutzer-Header auslesen und für alle Buchungen übernehmen;
-- die eigene IBAN aus dem DKB-Feld bzw. dem Volksbank-Vorspann ermitteln;
+- die eigene IBAN aus dem DKB-Vorspann oder bei Volksbank aus den
+  Buchungszeilen ermitteln;
 - den vollständigen CSV-Datensatz einschließlich der Originalformatierung
   aus dem Parserpfad für SHA-256 bereitstellen;
 - Reproduzierbarkeit des Hashs in überlappenden Exporten, bei parallelem Import
@@ -55,7 +56,7 @@ Dazu sind diese Schritte nötig:
 
 HTTP-Vertrag, Event-Contracts und Evolution auf das
 [gemeinsame Buchungsmodell](../../../contracts/events/transaction-mvp.md)
-abstimmen. Die Volksbank-IBAN der Umsatzzeile ist kein Beleg für das Exportkonto.
+abstimmen. Die DKB-IBAN der Umsatzzeile ist kein Beleg für das Exportkonto.
 
 Die stabile Buchungs-ID in Raw- und Enriched-Events erhalten. Persistence
 prüft sie beim Speichern gegen einen eindeutigen Datenbankschlüssel. Die
