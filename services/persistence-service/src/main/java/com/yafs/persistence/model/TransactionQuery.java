@@ -20,6 +20,20 @@ public record TransactionQuery(String userId, String accountIban, LocalDate from
      */
     public TransactionQuery {
         TransactionKey.requireUserId(userId);
+        requireValidFilters(accountIban, from, to, page, size);
+    }
+
+    /**
+     * Validates the optional filters and pagination shared by transaction queries.
+     *
+     * @param accountIban normalized own-account IBAN, or null for all accounts
+     * @param from inclusive first booking day, or null for an open start
+     * @param to inclusive last booking day, or null for an open end
+     * @param page zero-based page index
+     * @param size maximum number of items on the page, from 1 through 100
+     * @throws IllegalArgumentException if the account, date range, or pagination is invalid
+     */
+    static void requireValidFilters(String accountIban, LocalDate from, LocalDate to, int page, int size) {
         if (accountIban != null) {
             TransactionKey.requireAccountIban(accountIban);
         }

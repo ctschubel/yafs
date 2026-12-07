@@ -2,9 +2,10 @@
 
 Persistence liest `EnrichedTransaction` aus Kafka und speichert Buchungen
 in PostgreSQL. Bei einer erneuten Lieferung derselben Buchung bleiben ihr
-Inhalt und der erste Speicherzeitpunkt erhalten. Einzelne Buchungen und
-Buchungslisten lassen sich per HTTP abrufen. Anforderungen und Prüfungen
-stehen in [Spec 003](../../docs/specs/003-transaction-persistence/spec.md).
+Inhalt und der erste Speicherzeitpunkt erhalten. Die HTTP-API liefert einzelne
+Buchungen, Buchungslisten und benutzerübergreifende Auswertungen. Anforderungen
+stehen in [Spec 003](../../docs/specs/003-transaction-persistence/spec.md)
+und [Spec 005](../../docs/specs/005-umsatzoberflaeche/spec.md).
 
 ## Lokal starten
 
@@ -22,7 +23,8 @@ java -jar services/persistence-service/target/persistence-service-1.0.0-SNAPSHOT
 Beim Start prüft Flyway die Migrationshistorie und führt ausstehende
 Migrationen aus. Der PostgreSQL-Adapter verwendet Spring `JdbcClient`.
 Die lokale API bindet an
-`127.0.0.1:8084`. Der Header `X-User-Id` bestimmt den Benutzerkontext.
+`127.0.0.1:8084`. Beim Einzelabruf und der Benutzerliste bestimmt der
+Header `X-User-Id` die Benutzerkennung für die Auswahl.
 Die API läuft im MVP ohne Authentifizierung. Der lokale Compose-Stack
 ist für synthetische Testdaten vorgesehen.
 
@@ -61,11 +63,17 @@ JSON-Schemas. Bei laufendem Dienst stehen folgende lokale URLs bereit.
 
 ```bash
 curl -H 'X-User-Id: synthetic-user' http://127.0.0.1:8084/api/v1/transactions
+curl 'http://127.0.0.1:8084/api/v1/reporting/transactions?q=Wochenmarkt&uncategorizedOnly=true'
+curl 'http://127.0.0.1:8084/api/v1/reporting/transaction-aggregates?groupBy=category&from=2026-05-01&to=2026-05-31'
 ```
 
 Für den Einzelabruf sind der Zeilenhash im Pfad und `accountIban` als
-Query-Parameter erforderlich. Die Liste unterstützt Konto- und Datumsfilter
-sowie Paginierung. Details stehen im
+Query-Parameter erforderlich. Die Reporting-Endpunkte durchsuchen die
+Buchungen aller Benutzer. Konto, Datumsgrenzen, Suchtext und
+Kategorieeinschränkung wirken gemeinsam. Die Datumsgrenzen schließen den
+jeweiligen Buchungstag ein. Die Umsatzliste unterstützt zusätzlich `flow` (Ausgaben, alle, Einnahmen), `sortBy` und `order`. Filter und Sortierung gelten vor der Paginierung. Listen und Gruppen sind paginiert. Die
+Auswertung liefert exakte Dezimalstrings für Eingänge,
+signierte Ausgänge und Netto über alle Treffer. Details stehen im
 [HTTP-Vertrag](../../contracts/http/persistence.openapi.yaml).
 
 ## Fehler und Wiederanlauf

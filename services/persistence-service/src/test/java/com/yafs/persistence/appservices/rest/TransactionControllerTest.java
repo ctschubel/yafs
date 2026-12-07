@@ -1,6 +1,10 @@
 package com.yafs.persistence.appservices.rest;
 
+import com.yafs.persistence.model.BookingListOptions;
+import com.yafs.persistence.model.ReportingQuery;
 import com.yafs.persistence.model.Transaction;
+import com.yafs.persistence.model.TransactionAggregatePage;
+import com.yafs.persistence.model.TransactionGrouping;
 import com.yafs.persistence.model.TransactionKey;
 import com.yafs.persistence.model.TransactionPage;
 import com.yafs.persistence.model.TransactionQuery;
@@ -40,6 +44,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class TransactionControllerTest {
     private static final String PATH = "/api/v1/transactions";
+    private static final String REPORTING_LIST = "/api/v1/reporting/transactions";
+    private static final String REPORTING_AGGREGATES = "/api/v1/reporting/transaction-aggregates";
     private static final String USER_HEADER = "X-User-Id";
     private static final String USER = "caseSensitiveUser";
     private static final String IBAN = "DE00000000000000000042";
@@ -208,6 +214,121 @@ class TransactionControllerTest {
                 .queryParam("accountIban", "")), 400);
         problem(mvc.perform(get(PATH + "/{transactionId}", "A".repeat(64)).header(USER_HEADER, USER)
                 .queryParam("accountIban", IBAN)), 400);
+        verifyNoInteractions(repository);
+    }
+
+    /**
+     * Reads the default reporting page without a user header and applies all optional filters when supplied.
+     *
+     * @throws Exception if an MVC request cannot be executed
+     */
+    @Test
+    void reportsTransactionsWithoutUserContext() throws Exception {
+        var defaults = new ReportingQuery(null, null, null, null, true, false, 0, 50);
+        var first = newTransaction(IBAN, HASH, DATE, "-1.00");
+        when(repository.findForReport(defaults, BookingListOptions.DEFAULT)).thenReturn(new TransactionPage(List.of(first), 0, 50, 1));
+        mvc.perform(get(REPORTING_LIST))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].userId").value(USER))
+                .andExpect(jsonPath("$.items[0].accountIban").value(IBAN))
+                .andExpect(jsonPath("$.items[0].transactionId").value(HASH))
+                .andExpect(jsonPath("$.totalElements").value(1));
+
+        var filters = new ReportingQuery(IBAN, DATE, DATE, "Beleg %_", false, true, 3, 5);
+        var options = new BookingListOptions(BookingListOptions.Flow.EXPENSES, BookingListOptions.Field.AMOUNT,
+                BookingListOptions.Order.ASC);
+        when(repository.findForReport(filters, options)).thenReturn(new TransactionPage(List.of(), 3, 5, 1));
+        mvc.perform(get(REPORTING_LIST).queryParam("accountIban", IBAN)
+                        .queryParam("from", DATE.toString()).queryParam("to", DATE.toString())
+                        .queryParam("flow", "expenses").queryParam("sortBy", "amount").queryParam("order", "asc")
+                        .queryParam("q", "Beleg %_").queryParam("allowTypos", "false")
+                        .queryParam("uncategorizedOnly", "true").queryParam("page", "3").queryParam("size", "5"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isEmpty())
+                .andExpect(jsonPath("$.page").value(3))
+                .andExpect(jsonPath("$.size").value(5))
+                .andExpect(jsonPath("$.totalElements").value(1));
+    }
+
+    /**
+     * Verifies that unknown and blank list controls yield a validation problem.
+     *
+     * @throws Exception if the MVC request cannot be executed
+     */
+    @Test
+    void rejectsInvalidBookingListOptions() throws Exception {
+        for (String parameter : List.of("flow", "sortBy", "order")) {
+            for (String invalid : List.of("", "other")) {
+                mvc.perform(get(REPORTING_LIST).queryParam(parameter, invalid))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.detail").value("Invalid " + parameter + " value."));
+            }
+        }
+    }
+
+    /**
+     * Serializes exact signed aggregates with a nullable key, numeric counts, and unpaged totals.
+     *
+     * @throws Exception if the MVC request cannot be executed
+     */
+    @Test
+    void reportsExactSignedAggregatesWithoutUserContext() throws Exception {
+        var filters = new ReportingQuery(IBAN, DATE, DATE, "Beleg", true, false, 1, 1);
+        var groupTotals = new TransactionAggregatePage.Totals(2, BigDecimal.TEN, new BigDecimal("-0.0000000123"),
+                new BigDecimal("9.9999999877"));
+        var totals = new TransactionAggregatePage.Totals(3, BigDecimal.TEN, new BigDecimal("-1.0000000123"),
+                new BigDecimal("8.9999999877"));
+        when(repository.aggregateForReport(filters, TransactionGrouping.PURPOSE)).thenReturn(
+                new TransactionAggregatePage(List.of(new TransactionAggregatePage.Group(null, groupTotals)),
+                        1, 1, 2, totals));
+
+        mvc.perform(get(REPORTING_AGGREGATES).queryParam("groupBy", "purpose").queryParam("accountIban", IBAN)
+                        .queryParam("from", DATE.toString()).queryParam("to", DATE.toString())
+                        .queryParam("q", "Beleg").queryParam("page", "1").queryParam("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].key").value(nullValue()))
+                .andExpect(jsonPath("$.items[0].count").isNumber())
+                .andExpect(jsonPath("$.items[0].count").value(2))
+                .andExpect(jsonPath("$.items[0].income").value("10.00"))
+                .andExpect(jsonPath("$.items[0].expenses").value("-0.0000000123"))
+                .andExpect(jsonPath("$.items[0].net").value("9.9999999877"))
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.size").value(1))
+                .andExpect(jsonPath("$.totalGroups").value(2))
+                .andExpect(jsonPath("$.totals.count").value(3))
+                .andExpect(jsonPath("$.totals.income").value("10.00"))
+                .andExpect(jsonPath("$.totals.expenses").value("-1.0000000123"))
+                .andExpect(jsonPath("$.totals.net").value("8.9999999877"));
+    }
+
+    /**
+     * Rejects invalid values for shared reporting parameters on both endpoints.
+     *
+     * @param parameter the invalid parameter name
+     * @param value the invalid query value, or the empty string
+     * @throws Exception if an MVC request cannot be executed
+     */
+    @ParameterizedTest
+    @CsvSource({"accountIban,''", "from,''", "to,2026-02-29", "allowTypos,''", "allowTypos,1",
+            "uncategorizedOnly,yes", "page,2147483647", "size,101"})
+    void reportsInvalidSharedFiltersAsProblems(String parameter, String value) throws Exception {
+        problem(mvc.perform(get(REPORTING_LIST).queryParam(parameter, value)), 400);
+        problem(mvc.perform(get(REPORTING_AGGREGATES).queryParam("groupBy", "category")
+                .queryParam(parameter, value)), 400);
+        verifyNoInteractions(repository);
+    }
+
+    /**
+     * Rejects missing or unrecognized grouping and reversed dates before querying the repository.
+     *
+     * @throws Exception if an MVC request cannot be executed
+     */
+    @Test
+    void reportsInvalidGroupingAndReversedDatesAsProblems() throws Exception {
+        problem(mvc.perform(get(REPORTING_AGGREGATES)), 400);
+        problem(mvc.perform(get(REPORTING_AGGREGATES).queryParam("groupBy", "")), 400);
+        problem(mvc.perform(get(REPORTING_AGGREGATES).queryParam("groupBy", "CATEGORY")), 400);
+        problem(mvc.perform(get(REPORTING_LIST).queryParam("from", "2026-06-01").queryParam("to", "2026-05-31")), 400);
         verifyNoInteractions(repository);
     }
 

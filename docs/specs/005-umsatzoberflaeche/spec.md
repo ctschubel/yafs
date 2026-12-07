@@ -1,6 +1,6 @@
 # 005 · Umsätze ansehen und auswerten
 
-**Status – Entwurf vom 07.12.2026.** Ziel ist eine lokale, deutschsprachige Weboberfläche. Jeder Aufrufer kann die gespeicherten Umsätze aller Benutzer und Konten prüfen und gemeinsam auswerten. Für das erste Inkrement sind Vue 3, TypeScript und Vite beschlossen. Darstellung und Gruppierungsregeln sind Vorschläge. Umsetzungsschritte und API-Entwurf stehen im [Plan](plan.md).
+**Status – implementiert.** Die deutschsprachige Weboberfläche läuft lokal. Jeder Aufrufer kann die gespeicherten Umsätze aller Benutzer und Konten prüfen und gemeinsam auswerten. Die Oberfläche verwendet Vue 3, TypeScript und Vite. Ihre Umsetzungsschritte und Prüfungen stehen im [Plan](plan.md).
 
 ## Grundlage
 
@@ -8,15 +8,15 @@ Der CSV-Import für DKB und Volksbank veröffentlicht Buchungen. Classification 
 
 ## Umsätze, Auswertung und Monatsansicht
 
-**Umsätze** ist die Startansicht. Sie zeigt die neuesten Buchungen zuerst. Buchungstag, Gegenpartei, Verwendungszweck, Kategorie und Betrag lassen sich zeilenweise lesen. Benutzerkennung und Konto machen die Herkunft jeder Zeile erkennbar. Ein Klick oder die Tastatur öffnet die Details mit eigener IBAN, ursprünglichem Namen, vollständigem Verwendungszweck, gespeicherter normalisierter Gegenpartei und Kategorie.
+**Umsätze** ist die Startansicht. Sie zeigt anfangs die neuesten Buchungen zuerst. Der Schalter „Ausgaben · Beides · Einnahmen“ filtert anhand des Vorzeichens. „Beides“ ist voreingestellt und enthält auch Nullbeträge. Die Spaltenüberschriften sortieren nach Tag, Gegenpartei, Zweck, gespeicherter Kategorie-ID, Benutzer, Konto oder Betrag. Ein weiterer Klick kehrt die Richtung um. Richtungsfilter und Sortierung gelten für die gesamte Umsatzliste und bleiben beim Zurückkehren in den Reiter erhalten. Buchungstag, Gegenpartei, Verwendungszweck, Kategorie und Betrag lassen sich zeilenweise lesen. Benutzerkennung und Konto machen die Herkunft jeder Zeile erkennbar. Ein Klick oder die Tastatur öffnet die Details mit eigener IBAN, ursprünglichem Namen, vollständigem Verwendungszweck, gespeicherter normalisierter Gegenpartei und Kategorie.
 
-**Auswertung** beantwortet für dieselbe Auswahl drei Fragen. Wie hoch sind die Eingänge? Wie hoch sind die Ausgänge? Welche Kategorien, Gegenparteien oder Verwendungszwecke erklären diese Beträge? Oben stehen Eingänge, Ausgänge und Netto im gewählten Zeitraum. Darunter wechselt man die Gruppierung. Jede Zeile zeigt die Anzahl der Buchungen und die drei Geldwerte. Ein horizontaler Balken ergänzt den Vergleich der Ausgänge. Netto ist die Summe der Buchungen im Zeitraum. Ein Anfangs- oder Kontostand wird dafür nicht benötigt.
+**Auswertung** berücksichtigt beide Buchungsrichtungen für die gemeinsamen Konto-, Zeitraum- und Suchfilter. Sie beantwortet drei Fragen. Wie hoch sind die Eingänge? Wie hoch sind die Ausgänge? Welche Kategorien, Gegenparteien oder Verwendungszwecke erklären diese Beträge? Oben stehen Eingänge, Ausgänge und Netto im gewählten Zeitraum. Darunter wechselt man die Gruppierung. Jede Zeile zeigt die Anzahl der Buchungen und die drei Geldwerte. Ein horizontaler Balken ergänzt den Vergleich der Ausgänge. Netto ist die Summe der Buchungen im Zeitraum. Ein Anfangs- oder Kontostand wird dafür nicht benötigt.
 
 Beide Ansichten teilen die Filter eigene IBAN und Buchungstag von/bis einschließlich. Zum Einstieg gelten alle Benutzer, alle Konten und der gesamte Zeitraum. Ein IBAN-Filter erfasst Buchungen mit dieser IBAN bei allen Benutzern. Jede gespeicherte Buchung zählt einmal, auch wenn dieselbe Exportzeile für zwei Benutzer importiert wurde. Für das erste Inkrement genügt ein optionales IBAN-Eingabefeld. So lässt sich auch ein Konto auswählen, das auf der gerade geladenen Seite fehlt.
 
 | Gruppierung | Welche Buchungen gehören zusammen? |
 | --- | --- |
-| Kategorie | Gleiche gespeicherte Kategorie-ID. `uncategorized` erscheint als „Ohne Kategorie“. Andere IDs bleiben auch dann lesbar, wenn die Kategorie inzwischen aus dem Regelstand entfernt wurde. |
+| Kategorie | Gleiche gespeicherte Kategorie-ID. `uncategorized` erscheint als „Ohne Kategorie“. Bei verfügbarem Katalog erscheint der Kategoriename. Fehlt der Eintrag oder ist Classification unerreichbar, erscheint die gespeicherte ID. |
 | Gegenpartei | Gleicher gespeicherter Wert von `merchantNormalized`. Damit wirken sich die bei der Klassifizierung angewendeten Aliase aus. Ein leerer Wert erscheint als „Ohne Gegenpartei“. |
 | Verwendungszweck | Gleicher gespeicherter Text nach Entfernen äußerer Leerzeichen. Groß-/Kleinschreibung, innere Leerzeichen und Referenznummern bleiben bedeutsam. Fehlende und leere Werte bilden die Gruppe „Ohne Verwendungszweck“. |
 
@@ -26,15 +26,15 @@ Ein fehlender Wert erhält einen eigenen Gruppenschlüssel. Eine Buchung mit dem
 
 Im Reiter **Monate** wählt man einen Kalendermonat samt Jahr. Das Tortendiagramm zeigt, welchen Anteil jede gespeicherte Kategorie an den Ausgaben dieses Monats hat. Maßgeblich ist der Buchungstag. Ausgaben sind die Beträge aller negativen Buchungen als positive Größen. Gutschriften und Nullbeträge tragen nichts zur Ausgabensumme bei. Konto, Suche und „Nur ohne Kategorie“ wirken wie in der Umsatzliste. Die Monatswahl gilt anstelle der dortigen Datumsgrenzen.
 
-Anfangs sind alle Kategorien mit Ausgaben sichtbar, einschließlich „Ohne Kategorie“. Neben jeder Kategorie stehen ein Kontrollkästchen, Betrag und Anteil. Abgewählte Kategorien können jederzeit wieder eingeblendet werden. Beim Monatswechsel bleibt die Auswahl erhalten. Der Monatsgesamtbetrag umfasst weiterhin alle Ausgaben der gefilterten Buchungen. Der Betrag „Im Diagramm“ und die Prozentwerte beziehen sich auf die sichtbaren Kategorien.
+Anfangs sind alle Kategorien mit Ausgaben sichtbar, einschließlich „Ohne Kategorie“. Neben jeder Kategorie stehen ein Kontrollkästchen, Betrag und Anteil. Beim Überfahren eines Kreissegments mit der Maus erscheinen Kategoriename, Ausgabenbetrag und Anteil direkt am Diagramm. Abgewählte Kategorien können jederzeit wieder eingeblendet werden. Beim Monatswechsel bleibt die Auswahl erhalten. Der Monatsgesamtbetrag umfasst weiterhin alle Ausgaben der gefilterten Buchungen. Der Betrag „Im Diagramm“ und die Prozentwerte beziehen sich auf die sichtbaren Kategorien.
 
 ## Händler und übersehene Klassifizierungen suchen
 
 Umsätze und Auswertung teilen ein Suchfeld für ursprüngliche Gegenpartei, normalisierte Gegenpartei und Verwendungszweck. Die Suche gilt zunächst für alle Kategorien. Mit „Nur ohne Kategorie“ lässt sich die Auswahl auf `uncategorized` eingrenzen, auch bei leerem Suchfeld.
 
-Vorschlag für das erste Inkrement ist eine fehlertolerante Textsuche. Jedes durch Leerraum getrennte Suchwort muss in mindestens einem der drei Felder vorkommen. Teiltexte zählen unabhängig von Groß- und Kleinschreibung. Mit „Tippfehler zulassen“ (Voreinstellung) darf ein Suchwort aus mindestens vier Buchstaben oder Ziffern außerdem um ein Zeichen von einem vollständigen Wort abweichen. Einfügen, Entfernen, Ersetzen oder Vertauschen zweier benachbarter Zeichen zählt als ein Fehler. Sonderzeichen im Suchtext gelten wörtlich. Ein Regex-Modus ist eine mögliche Erweiterung. Die Klassifizierung einer gefundenen Buchung richtet sich weiterhin nach ihrem gespeicherten Stand.
+Das erste Inkrement unterstützt eine fehlertolerante Textsuche. Jedes durch Leerraum getrennte Suchwort muss in mindestens einem der drei Felder vorkommen. Teiltexte zählen unabhängig von Groß- und Kleinschreibung. Mit „Tippfehler zulassen“ (Voreinstellung) darf ein Suchwort aus mindestens vier Buchstaben oder Ziffern außerdem um ein Zeichen von einem vollständigen Wort abweichen. Einfügen, Entfernen, Ersetzen oder Vertauschen zweier benachbarter Zeichen zählt als ein Fehler. Sonderzeichen im Suchtext gelten wörtlich. Ein Regex-Modus ist eine mögliche Erweiterung. Die Klassifizierung einer gefundenen Buchung richtet sich weiterhin nach ihrem gespeicherten Stand.
 
-## Gestaltungsvorschlag
+## Gestaltung und Anschauungsbeispiel
 
 Das [interaktive HTML-Anschauungsbeispiel](anschauungsbeispiel.html) lässt sich direkt im Browser öffnen. Mit synthetischen Buchungen lassen sich die Umsatzsuche, die gruppierte Auswertung und das Ein- und Ausblenden von Kategorien im Monatsdiagramm ausprobieren.
 
@@ -62,7 +62,7 @@ income                  1    +100,00 €      0,00 €   +100,00 €
 | ID | Beobachtbares Verhalten |
 | --- | --- |
 | GUI-01 | Jeder Aufrufer kann ohne Anmeldung, Rollenprüfung oder konfigurierte Benutzerkennung die Umsätze aller Benutzer und Konten auflisten, auswerten und einzeln öffnen. |
-| GUI-02 | Die Liste ist über den gesamten Bestand paginiert und bei gleichem Buchungstag anhand des vollständigen Schlüssels stabil sortiert. Ein Filterwechsel beginnt auf der ersten Seite. Beim Wechsel zur Auswertung bleiben Konto und Zeitraum erhalten. Der Einzelabruf verwendet Benutzer-ID, eigene IBAN und Zeilenhash gemeinsam. |
+| GUI-02 | Die Liste ist über den gesamten Bestand paginiert und bei gleichem Sortierwert anhand des vollständigen Schlüssels stabil sortiert. Ein Sortier- oder Filterwechsel beginnt auf der ersten Seite. Beim Wechsel zur Auswertung bleiben Konto und Zeitraum erhalten. Der Einzelabruf verwendet Benutzer-ID, eigene IBAN und Zeilenhash gemeinsam. |
 | GUI-03 | Jede passende gespeicherte Buchung gehört je Gruppierung genau einer Gruppe an. Eingänge summieren positive, Ausgänge negative Beträge mit Vorzeichen. Netto ist deren Summe. Nullbeträge zählen als Buchung. Gesamtwerte umfassen sämtliche Treffer, auch wenn nur eine Seite der Liste oder der Gruppen sichtbar ist. Geldwerte bleiben bis zur Anzeige dezimal exakt und zeigen mindestens zwei Nachkommastellen sowie bei Bedarf weitere signifikante Stellen. |
 | GUI-04 | Ein leerer Trefferbestand zeigt einen Leerzustand, die Auswertung zusätzlich Nullsummen. Eine ungültige Filtereingabe zeigt den Grund. Bei einem Dienstfehler bietet die UI erneutes Laden mit denselben Filtern an. Eine verspätete Antwort auf frühere Filter kann die aktuelle Ansicht nicht überschreiben. |
 | GUI-05 | Navigation, Filter, Seitenwechsel, Gruppenauswahl und Buchungsdetails sind mit der Tastatur erreichbar. Der Fokus ist sichtbar. Auf schmalen Bildschirmen bleiben Beträge und vollständige Buchungsdetails zugänglich. |

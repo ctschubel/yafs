@@ -18,7 +18,7 @@ public record TransactionPageResponse(
         List<TransactionResponse> items,
         @Schema(minimum = "0") int page,
         @Schema(minimum = "1", maximum = "100") int size,
-        @Schema(minimum = "0", description = "Total matches for the user and filters across all pages.")
+        @Schema(minimum = "0", description = "Total matches across all pages.")
         long totalElements) {
 
     /**

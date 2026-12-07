@@ -3,9 +3,10 @@ info:
   title: YAFS Persistence API
   version: 0.1.0
   description: |
-    Lesezugriff auf gespeicherte Buchungen nach Spec 003. Die Benutzerkennung
-    dient zur Auswahl der Buchungen. Der Dienst läuft im MVP ohne
-    Authentifizierung. Diese ist für eine vorgeschaltete Fassade vorgesehen.
+    Lesezugriff auf gespeicherte Buchungen nach Spec 003 und Spec 005.
+    Einzelabruf und Benutzerliste verwenden die Benutzerkennung zur Auswahl.
+    Die Reporting-Operationen erfassen alle Benutzer. Der Dienst läuft ohne
+    Authentifizierung.
 paths:
   /api/v1/transactions/{transactionId}:
     get:
@@ -90,6 +91,128 @@ paths:
                 $ref: '#/components/schemas/BookingPage'
         '400':
           $ref: '#/components/responses/BadRequest'
+  /api/v1/reporting/transactions:
+    get:
+      operationId: listReportingTransactions
+      summary: Gespeicherte Buchungen aller Benutzer auflisten
+      description: |
+        Sortiert standardmäßig nach Buchungstag absteigend, bei gleichen Sortierwerten nach Benutzer-ID, eigener
+        IBAN und Zeilenhash jeweils aufsteigend. Alle Filter gelten gemeinsam.
+        Fehlende Datumsgrenzen lassen den Zeitraum an der entsprechenden Seite
+        offen. `from` darf nicht nach `to` liegen. `page * size` darf höchstens
+        2147483647 sein. Anzahl und Seite beziehen sich auf denselben Datenbankstand.
+      parameters:
+        - $ref: '#/components/parameters/ReportingAccountIban'
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/AllowTypos'
+        - $ref: '#/components/parameters/UncategorizedOnly'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - name: flow
+          in: query
+          description: Negative Ausgaben, positive Einnahmen oder alle Buchungen einschließlich Nullbeträgen.
+          schema: {type: string, enum: [expenses, all, income], default: all}
+        - name: sortBy
+          in: query
+          description: |
+            Sortierschlüssel vor Paginierung. Gegenpartei verwendet den Originalnamen mit
+            Rückgriff auf den normalisierten Namen. Kategorie verwendet die gespeicherte ID.
+            Text wird ohne Beachtung der Großschreibung sortiert, fehlende Werte zuletzt.
+          schema: {type: string, enum: [date, counterparty, purpose, category, user, account, amount], default: date}
+        - name: order
+          in: query
+          description: Richtung des Sortierschlüssels.
+          schema: {type: string, enum: [asc, desc], default: desc}
+      responses:
+        '200':
+          description: Ergebnisseite mit der Trefferzahl über alle Seiten.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingPage'
+              examples:
+                found:
+                  value:
+                    items:
+                      - userId: example-user
+                        accountIban: DE00000000000000000042
+                        transactionId: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+                        bookingDate: '2026-05-15'
+                        amount: '-19.40'
+                        currency: EUR
+                        counterpartyName: Wochnmarkt West
+                        purpose: Einkauf
+                        merchantNormalized: wochnmarkt west
+                        category: uncategorized
+                        isRecurring: false
+                        classificationConfigVersion: null
+                        classificationRuleId: null
+                        storedAt: '2026-05-17T14:12:07.001542Z'
+                    page: 0
+                    size: 50
+                    totalElements: 1
+                empty:
+                  value: {items: [], page: 0, size: 50, totalElements: 0}
+        '400':
+          $ref: '#/components/responses/InvalidReport'
+  /api/v1/reporting/transaction-aggregates:
+    get:
+      operationId: getReportingTransactionAggregates
+      summary: Buchungen aller Benutzer gruppiert auswerten
+      description: |
+        Konto, Datumsintervall, Suche, Kategoriefilter und Paginierungsgrenzen gelten
+        wie für die gemeinsame Buchungsliste. Gruppen werden nach Ausgabenbetrag
+        aufsteigend und bei Gleichstand nach Schlüssel in binärer Reihenfolge
+        aufsteigend sortiert. Ein fehlender Schlüssel steht bei Gleichstand
+        zuletzt. Seite, Gruppenzahl und Gesamtsummen beziehen sich auf denselben
+        Datenbankstand. Gesamtsummen umfassen alle Treffer, auch wenn die
+        angeforderte Seite leer ist.
+      parameters:
+        - $ref: '#/components/parameters/ReportingAccountIban'
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/AllowTypos'
+        - $ref: '#/components/parameters/UncategorizedOnly'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - name: groupBy
+          in: query
+          required: true
+          description: |
+            Gruppierung nach gespeicherter Kategorie-ID, nach gespeicherter
+            normalisierter Gegenpartei oder nach Verwendungszweck ohne äußeren
+            Leerraum. Groß-/Kleinschreibung und innere Leerzeichen bleiben
+            erhalten. Fehlende Werte bilden eine Gruppe mit `key: null`.
+          schema:
+            type: string
+            enum: [category, counterparty, purpose]
+      responses:
+        '200':
+          description: Gruppenseite mit gruppenübergreifenden Kennzahlen.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransactionAggregatePage'
+              examples:
+                found:
+                  value:
+                    items: [{key: uncategorized, count: 1, income: '0.00', expenses: '-19.40', net: '-19.40'}]
+                    page: 0
+                    size: 50
+                    totalGroups: 1
+                    totals: {count: 1, income: '0.00', expenses: '-19.40', net: '-19.40'}
+                empty:
+                  value:
+                    items: []
+                    page: 0
+                    size: 50
+                    totalGroups: 0
+                    totals: {count: 0, income: '0.00', expenses: '0.00', net: '0.00'}
+        '400':
+          $ref: '#/components/responses/InvalidReport'
 components:
   parameters:
     UserId:
@@ -107,6 +230,73 @@ components:
       description: SHA-256-Zeilenhash der Buchung.
       schema:
         $ref: '#/components/schemas/TransactionId'
+    ReportingAccountIban:
+      in: query
+      name: accountIban
+      description: Exakter Konto-Filter über alle Benutzer hinweg.
+      schema:
+        $ref: '#/components/schemas/AccountIban'
+    From:
+      in: query
+      name: from
+      description: Erster eingeschlossener Buchungstag.
+      schema:
+        $ref: '#/components/schemas/BookingDate'
+    To:
+      in: query
+      name: to
+      description: Letzter eingeschlossener Buchungstag.
+      schema:
+        $ref: '#/components/schemas/BookingDate'
+    Search:
+      in: query
+      name: q
+      description: |
+        Wörter werden durch Leerraum getrennt. Jedes Wort muss als Teiltext
+        in der ursprünglichen Gegenpartei, der normalisierten Gegenpartei oder
+        dem Verwendungszweck vorkommen, unabhängig von Groß-/Kleinschreibung.
+        Sonderzeichen gelten wörtlich. Ein leerer Suchtext lässt alle übrigen
+        Filter wirken.
+      schema:
+        type: string
+        pattern: '^[^\u0000]*$'
+    AllowTypos:
+      in: query
+      name: allowTypos
+      description: |
+        Bei aktivierter Toleranz genügt für Suchwörter aus mindestens vier
+        Buchstaben oder Ziffern auch ein vollständiges Wort, das durch
+        Einfügen, Entfernen, Ersetzen oder benachbartes Vertauschen eines
+        Zeichens übereinstimmt.
+      schema:
+        type: boolean
+        default: true
+    UncategorizedOnly:
+      in: query
+      name: uncategorizedOnly
+      description: Nur Buchungen der gespeicherten Kategorie `uncategorized`.
+      schema:
+        type: boolean
+        default: false
+    Page:
+      in: query
+      name: page
+      description: Nullbasierte Seitennummer.
+      schema:
+        type: integer
+        format: int32
+        minimum: 0
+        default: 0
+    Size:
+      in: query
+      name: size
+      description: Maximale Anzahl an Buchungen oder Gruppen auf der angeforderten Seite.
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 100
+        default: 50
   responses:
     BadRequest:
       description: |
@@ -116,6 +306,17 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+    InvalidReport:
+      description: Eine Angabe fehlt, ein Filter ist ungültig oder die Paginierung ist ungültig.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Bad Request
+            status: 400
+            detail: from must not be later than to.
   schemas:
     AccountIban:
       type: string
@@ -213,7 +414,77 @@ components:
           type: integer
           format: int64
           minimum: 0
-          description: Anzahl aller Treffer für Benutzer und Filter über alle Seiten.
+          description: Anzahl aller Treffer über alle Seiten.
+    TransactionAggregatePage:
+      type: object
+      required: [items, page, size, totalGroups, totals]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TransactionAggregateGroup'
+        page:
+          type: integer
+          format: int32
+          minimum: 0
+        size:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100
+        totalGroups:
+          type: integer
+          format: int64
+          minimum: 0
+        totals:
+          $ref: '#/components/schemas/TransactionAggregateTotals'
+    TransactionAggregateGroup:
+      type: object
+      required: [key, count, income, expenses, net]
+      properties:
+        key:
+          type: string
+          nullable: true
+        count:
+          $ref: '#/components/schemas/TransactionAggregateCount'
+        income:
+          $ref: '#/components/schemas/TransactionAggregateIncome'
+        expenses:
+          $ref: '#/components/schemas/TransactionAggregateExpenses'
+        net:
+          $ref: '#/components/schemas/TransactionAggregateNet'
+    TransactionAggregateTotals:
+      type: object
+      required: [count, income, expenses, net]
+      properties:
+        count:
+          $ref: '#/components/schemas/TransactionAggregateCount'
+        income:
+          $ref: '#/components/schemas/TransactionAggregateIncome'
+        expenses:
+          $ref: '#/components/schemas/TransactionAggregateExpenses'
+        net:
+          $ref: '#/components/schemas/TransactionAggregateNet'
+    TransactionAggregateCount:
+      type: integer
+      format: int64
+      minimum: 0
+      description: Anzahl der Buchungen einschließlich Nullbeträgen.
+    TransactionAggregateIncome:
+      type: string
+      pattern: '^[0-9]+\.[0-9]{2,}$'
+      description: Exakte Summe der positiven EUR-Beträge.
+      example: '100.00'
+    TransactionAggregateExpenses:
+      type: string
+      pattern: '^-?[0-9]+\.[0-9]{2,}$'
+      description: Exakte Summe der negativen EUR-Beträge als negativer Wert oder Null.
+      example: '-27.00'
+    TransactionAggregateNet:
+      type: string
+      pattern: '^-?[0-9]+\.[0-9]{2,}$'
+      description: Exakte Summe aller EUR-Beträge.
+      example: '73.00'
     Problem:
       type: object
       required: [type, title, status, detail]

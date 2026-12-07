@@ -1,6 +1,6 @@
 # YAFS — Yet Another Finance Service
 
-YAFS ist ein Backend-Demonstrator für die Verarbeitung und Analyse von
+YAFS ist eine lokale Anwendung für die Verarbeitung und Analyse von
 Bankumsätzen. Das Projekt verbindet CSV-Import, eventbasierte Verarbeitung,
 Klassifizierung und dauerhafte Speicherung. Die Entwicklung folgt
 Spec-Driven Development; Einstieg ist [AGENTS.md](AGENTS.md).
@@ -16,6 +16,7 @@ Stand 07.12.2026.
 | Events | RawTransaction, EnrichedTransaction und DeadLetterRecord als Avro-Schemas mit Java-Codegenerierung. |
 | Classification | Regelbasierte Verarbeitung mit Startkatalog, lokaler Admin-API und DLQ. |
 | Persistence | Kafka-Consumer mit DLQ, idempotente Speicherung in PostgreSQL, Flyway und lesende REST-API mit Swagger UI. |
+| Oberfläche | Benutzerübergreifende Umsatzliste mit Suche, Ausgaben-/Einnahmenfilter und sortierbaren Spalten, Auswertungen nach Kategorie, Gegenpartei oder Verwendungszweck und Monatsdiagramme mit ausblendbaren Kategorien. |
 | Infrastruktur | Compose baut und startet alle drei YAFS-Dienste mit Kafka, ZooKeeper, Schema Registry, AKHQ und PostgreSQL. Elasticsearch und Kibana sind optional. |
 
 Die Prüfnachweise stehen bei [Ingestion](docs/specs/001-csv-import/tasks.md),
@@ -66,6 +67,11 @@ Ingestion ist unter `http://127.0.0.1:8082` erreichbar. Classification und
 Persistence bieten Swagger UI auf Port 8083 beziehungsweise 8084. AKHQ ist
 auf Port 8080 erreichbar. Persistence legt das Buchungsschema beim Start
 mit Flyway an.
+
+Die [Umsatzoberfläche](http://127.0.0.1:8085) startet ohne Anmeldung und
+zeigt gespeicherte Buchungen aller Benutzer und Konten. Im Reiter **Monate**
+lassen sich einzelne Ausgabenkategorien ausblenden. **Verwaltung** enthält
+den Platzhalter für die spätere Regelbearbeitung. [Spec 005](docs/specs/005-umsatzoberflaeche/spec.md)
 
 Eine synthetische DKB-Buchung importieren und über Persistence lesen:
 
@@ -120,6 +126,17 @@ Konfiguration stehen in den
 READMEs für [Ingestion](services/ingest-service/README.md),
 [Classification](services/classification-service/README.md) und
 [Persistence](services/persistence-service/README.md).
+
+Für die Frontend-Entwicklung mit Node 24 ab 24.12 im Verzeichnis
+`frontend/` ausführen. Der Vite-Proxy verwendet die lokalen Dienste auf
+Port 8084 (Persistence) und 8083 (Kategorien).
+
+```bash
+npm ci
+npm test
+npm run build
+npm run dev
+```
 
 ## Dokumentation
 

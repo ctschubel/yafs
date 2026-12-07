@@ -8,7 +8,7 @@ von beschlossenem, noch nicht implementiertem Verhalten.
 | --- | --- | --- |
 | Ingestion HTTP | [OpenAPI](http/ingestion.openapi.yaml) | Implementiert und mit dem paketierten Dienst lokal geprüft. |
 | Classification Admin HTTP | [OpenAPI](http/classification-admin.openapi.yaml) | CRUD und Export des Regelstands auf der lokalen Instanz. |
-| Persistence HTTP | [OpenAPI](http/persistence.openapi.yaml) | Lesender Einzelabruf und paginierte Liste gespeicherter Buchungen in Spec 003. |
+| Persistence HTTP | [OpenAPI](http/persistence.openapi.yaml) | Einzelabruf und Liste je Benutzer nach Spec 003 sowie benutzerübergreifende Liste, Suche und gruppierte Summen nach Spec 005. |
 | RawTransaction | [Avro](src/main/avro/raw-transaction.avsc) | [Event-Semantik](events/raw-transaction.md), Producer implementiert und gegen Kafka getestet. |
 | EnrichedTransaction | [Avro](src/main/avro/enriched-transaction.avsc) | [Event-Semantik](events/enriched-transaction.md), Producer ist Classification, Consumer ist Gegenstand von Spec 003. |
 | DeadLetterRecord | [Avro](src/main/avro/dead-letter-record.avsc) | [Wiederverwendbarer Nachrichtentyp](events/dead-letter-record.md) für nicht verarbeitbare Kafka-Records. |

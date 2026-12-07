@@ -11,13 +11,12 @@ EUR ist der bisherige MVP-Scope. Benutzerverwaltung, ML-basierte
 Betrugserkennung und Multi-Currency-Verarbeitung sind bisher ausgeschlossen.
 Eine Bank-API statt CSV ist eine mögliche spätere Eingangsquelle.
 
-Für eine lokale Weboberfläche liegt ein [Entwurf zu Spec 005](specs/005-umsatzoberflaeche/spec.md)
-vor. Die geplante UI liest Umsätze aller Benutzer und Konten über die HTTP-API
-von Persistence. Der Verwaltungsreiter beginnt als Platzhalter und soll später
-die Regelbearbeitung über die Admin-API von Classification anbieten.
-Für die erste Version sind Vue 3, TypeScript und Vite beschlossen. [ADR 0009](decisions/0009-umsatzoberflaeche-vue.md)
+Die lokale Weboberfläche liest Umsätze aller Benutzer und Konten über die
+HTTP-API von Persistence. PostgreSQL filtert und gruppiert die gespeicherten
+Buchungen. Der Verwaltungsreiter ist für die spätere Regelbearbeitung über
+die Admin-API von Classification vorgesehen. [Spec 005](specs/005-umsatzoberflaeche/spec.md)
 
-Elasticsearch/Kibana bleiben optional. Reporting, zusätzliche Alerts und
+Elasticsearch/Kibana bleiben optional. Zusätzliche Alerts und
 Benachrichtigungen sind Erweiterungsideen ohne verbindlichen Contract.
 
 ## Zielbild und Verantwortungen
@@ -55,6 +54,7 @@ begrenzte Wiederverarbeitung innerhalb seiner Aufbewahrungsfrist.
 | [Ingestion](components/ingestion.md) | Gewähltes CSV-Profil validieren, Buchungen normalisieren, stabile IDs vergeben und Raw-Events veröffentlichen. | DKB- und Volksbank-Import sowie Kafka-Veröffentlichung geprüft. |
 | [Classification](components/classification.md) | Gegenpartei und Kategorie pro Buchung anhand ihrer Felder und des aktiven Regelstands ergänzen. | Kafka-Verarbeitung, In-Memory-Regelstand, lokale Admin-API und DLQ. |
 | [Persistence](components/persistence.md) | Enriched-Events idempotent speichern und Buchungen lesen. | Spring Kafka, PostgreSQL, Flyway und GET-Schnittstelle mit OpenAPI. |
+| [Oberfläche](specs/005-umsatzoberflaeche/spec.md) | Umsätze ansehen, durchsuchen und auswerten. | Vue 3, TypeScript und Vite. Nginx liefert die statischen Dateien aus und leitet API-Aufrufe unter demselben Ursprung weiter. [ADR 0009](decisions/0009-umsatzoberflaeche-vue.md) |
 | [Contracts](../contracts/README.md) | Gemeinsame Eventstrukturen und Schnittstellensemantik. | Avro-Schemas/Codegenerierung; HTTP-Vertrag und Event-Semantik. |
 
 Benutzer, Konto und Zeilenhash bleiben über die Eventstufen erhalten.
@@ -92,7 +92,8 @@ Classification und Persistence sind als ausführbare Spring-Boot-JARs paketiert.
 - Der [HTTP-Vertrag](../contracts/http/ingestion.openapi.yaml) beschreibt
   Benutzer-Header, Format, Validierungsfehler und bestätigte Publikationen.
 - Der [Persistence-HTTP-Vertrag](../contracts/http/persistence.openapi.yaml)
-  beschreibt Einzelabruf und Buchungsliste im Benutzerkontext.
+  beschreibt Einzelabruf und Buchungsliste im Benutzerkontext sowie die
+  benutzerübergreifende Reporting-API.
 - Der [Buchungsvertrag](../contracts/events/transaction-mvp.md) definiert
   die gemeinsamen Felder. `bookingDate` ist ein Datum ohne Uhrzeit.
 - Der Zeilenhash dient als Kafka-Key. Die Schema Registry hat bestätigt, dass
@@ -128,7 +129,9 @@ Im Compose-Netz verwenden die Dienste `kafka:9092` und
 `http://schema-registry:8081`. Persistence verbindet sich mit `postgres:5432`.
 Hostprozesse verwenden Kafka unter `localhost:29092` und Schema Registry
 unter `localhost:8081`. Compose veröffentlicht die Anwendungsports 8082
-bis 8084 am Loopback-Interface. [Lokaler Start](../README.md#lokal-mit-docker-compose)
+bis 8084 und die Oberfläche auf Port 8085 am Loopback-Interface. Die
+Oberfläche fragt die Kategorienamen optional bei Classification ab und kann
+die gespeicherten Kategorien auch anhand der ID anzeigen. [Lokaler Start](../README.md#lokal-mit-docker-compose)
 
 ## Speicherung, Betrieb und Prüfung
 

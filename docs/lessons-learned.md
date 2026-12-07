@@ -137,6 +137,16 @@ sind offen, sofern nicht ausdrücklich anders angegeben.
 - **Nachweis:** [Servicetests](../services/ingest-service/src/test/java/com/yafs/ingest/domain/service/IngestionServiceTest.java)
   und [Profilkorrektur](specs/001-csv-import/tasks.md#profilkorrektur-am-07122026).
 
+## LL-11 · PostgreSQL-Summen am Rand des Zahlenbereichs prüfen
+
+Zwei einzeln speicherbare Beträge mit je 131.072 Vorkommastellen ergaben in
+PostgreSQL bei `SUM(numeric)` den Fehler `22003`. Auch bei gültigen
+Gruppensummen kann allein die Gesamtsumme den Zahlenbereich überschreiten.
+Persistence liest in diesem Fehlerfall die gefilterten Beträge und ihre
+Gruppenschlüssel in einer Abfrage und addiert sie mit `BigDecimal`.
+Der [PostgreSQL-Integrationstest](../services/persistence-service/src/test/java/com/yafs/persistence/repository/impl/PostgresTransactionRepositoryTest.java)
+prüft beide Fälle einschließlich Gruppenreihenfolge und Paginierung.
+
 Neue Einträge enthalten Kontext, Beobachtung, nachgewiesene Ursache,
 konkrete Gegenmaßnahme und einen Nachweis. Nach einer Korrektur Test/Änderung
 verlinken und den Stand aktualisieren. Reine Vermutungen ins Fragenregister

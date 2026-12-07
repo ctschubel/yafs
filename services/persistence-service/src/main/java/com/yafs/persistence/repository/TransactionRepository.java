@@ -1,13 +1,17 @@
 package com.yafs.persistence.repository;
 
+import com.yafs.persistence.model.BookingListOptions;
+import com.yafs.persistence.model.ReportingQuery;
 import com.yafs.persistence.model.Transaction;
+import com.yafs.persistence.model.TransactionAggregatePage;
+import com.yafs.persistence.model.TransactionGrouping;
 import com.yafs.persistence.model.TransactionKey;
 import com.yafs.persistence.model.TransactionPage;
 import com.yafs.persistence.model.TransactionQuery;
 
 import java.util.Optional;
 
-/** Provides insertion and user-scoped reads of stored transactions. */
+/** Provides insertion, user-scoped reads, and cross-user reporting for stored transactions. */
 public interface TransactionRepository {
     /**
      * Atomically deduplicates transactions by their full {@link TransactionKey}, which comprises
@@ -41,4 +45,26 @@ public interface TransactionRepository {
      * @throws RuntimeException if the database cannot complete the read
      */
     TransactionPage findAll(TransactionQuery query);
+
+    /**
+     * Retrieves a cross-user page in the selected order, then ascending full key order.
+     * The items and total count describe the same database snapshot.
+     *
+     * @param query optional filters and requested page
+     * @param options amount direction and primary sort order
+     * @return the requested page and total matches across all pages
+     * @throws RuntimeException if the database cannot complete the read
+     */
+    TransactionPage findForReport(ReportingQuery query, BookingListOptions options);
+
+    /**
+     * Groups the same cross-user selection as the reporting list and sums exact signed amounts.
+     * The groups and totals describe the same database snapshot, including with an empty page.
+     *
+     * @param query optional filters and requested page of groups
+     * @param grouping the field used to assign a transaction to its group
+     * @return the requested page of groups, the number of groups, and unpaged transaction totals
+     * @throws RuntimeException if the database cannot complete the read
+     */
+    TransactionAggregatePage aggregateForReport(ReportingQuery query, TransactionGrouping grouping);
 }

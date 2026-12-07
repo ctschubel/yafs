@@ -144,6 +144,12 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/yafs
     command: ["--yafs.persistence.kafka.schema-registry-url=http://schema-registry:8081"]
 
+  frontend:
+    build:
+      context: ../frontend
+    ports:
+      - "127.0.0.1:8085:8080"
+
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:8.10.0
     container_name: yafs-elasticsearch

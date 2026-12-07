@@ -7,8 +7,10 @@ Status – umgesetzt und mit PostgreSQL, Kafka und Schema Registry geprüft.
 EnrichedTransaction mit einem Spring-Kafka-Listener konsumieren und dauerhaft
 in PostgreSQL speichern. Benutzer-ID, eigene IBAN und Buchungs-ID bilden den
 eindeutigen Buchungsschlüssel. Eine erneute Lieferung desselben Schlüssels
-lässt den bestehenden Datensatz unverändert. Die HTTP-Schnittstelle bietet
-Einzelabruf und Liste. Elasticsearch bleibt ein optionaler abgeleiteter
+lässt den bestehenden Datensatz unverändert. Neben Einzelabruf und Liste je
+Benutzer bietet Persistence eine benutzerübergreifende Buchungsliste und
+Aggregationen mit gemeinsamen Filtern für die [Umsatzoberfläche](../specs/005-umsatzoberflaeche/spec.md).
+Elasticsearch bleibt ein optionaler abgeleiteter
 Index. Bankformaterkennung und Klassifizierung gehören zur vorgelagerten
 Verarbeitung.
 
@@ -16,7 +18,7 @@ Verarbeitung.
 
 - Eingang: [EnrichedTransaction](../../contracts/events/enriched-transaction.md).
 - Datenbestand: [PostgreSQL-Schema](../../services/persistence-service/src/main/resources/db/migration/V1__create_bookings.sql).
-- HTTP: [Einzelabruf und Buchungsliste](../../contracts/http/persistence.openapi.yaml)
+- HTTP: [Einzelabruf, Buchungslisten und gruppierte Auswertung](../../contracts/http/persistence.openapi.yaml)
   mit generierter OpenAPI-Beschreibung und Swagger UI.
 - Fehlerausgang: [Persistence-DLQ](../../contracts/events/persistence-dead-letter.md).
 - Verhalten und Prüfung: [Spec 003](../specs/003-transaction-persistence/spec.md)

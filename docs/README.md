@@ -44,7 +44,7 @@ einschließlich der noch nicht committeten Änderungen.
 | [002 Klassifizierung](specs/002-rule-based-classification/spec.md) | Implementierung mit [Plan](specs/002-rule-based-classification/plan.md) und [Prüfnachweisen](specs/002-rule-based-classification/tasks.md). |
 | [003 Persistenz](specs/003-transaction-persistence/spec.md) | Umsetzung mit [Plan](specs/003-transaction-persistence/plan.md) und [Prüfnachweisen](specs/003-transaction-persistence/tasks.md). |
 | [004 Neuklassifizierung](specs/004-transaction-reclassification/spec.md) | Entwurf für die gezielte Neuklassifizierung gespeicherter Buchungen nach Spec 002 und 003. |
-| [005 Umsatzoberfläche](specs/005-umsatzoberflaeche/spec.md) | Entwurf für Umsatzliste und gruppierte Auswertung mit [Umsetzungsplan](specs/005-umsatzoberflaeche/plan.md). |
+| [005 Umsatzoberfläche](specs/005-umsatzoberflaeche/spec.md) | Umsatzliste mit Suche, gruppierte Auswertung und Monatsdiagramm implementiert. [Umsetzung und Prüfnachweise](specs/005-umsatzoberflaeche/plan.md#prüfnachweise). |
 
 Beim Import dokumentieren [Plan](specs/001-csv-import/plan.md) und
 [Aufgaben](specs/001-csv-import/tasks.md) die Umsetzung.
